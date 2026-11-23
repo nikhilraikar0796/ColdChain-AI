@@ -1,4 +1,4 @@
-\# Phase 3 — SOP-Driven Rule Engine and Reporting
+# Phase 3 — SOP-Driven Rule Engine and Reporting
 
 
 
