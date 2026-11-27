@@ -8,11 +8,11 @@ from app.agents.state import ColdChainAgentState
 from app.agents.nodes import (
     agent_node,
     response_node,
-    agent_tool_node,
+    agent_tool_node, _collect_evidence,
 )
 
-
 AGENT_RECURSION_LIMIT = 15
+MAX_EVIDENCE_VALIDATION_ATTEMPTS = 2
 
 agent_checkpointer = InMemorySaver()
 
@@ -21,23 +21,169 @@ def route_after_agent(state: ColdChainAgentState) -> str:
     messages = state.get("messages", [])
 
     if not messages:
-        return "finish"
+        return "validate_evidence"
 
     last_message = messages[-1]
 
     if getattr(last_message, "tool_calls", None):
         return "tools"
 
-    return "finish"
+    return "validate_evidence"
 
+def evidence_validation_node(
+    state: ColdChainAgentState,
+) -> dict:
+    """
+    Collect and validate evidence from successful tool messages
+    belonging to the current conversation turn.
+    """
+
+    evidence = _collect_evidence(
+        state.get("messages", []),
+        state.get("turn_start_index", 0),
+    )
+
+    required = set(state.get("required_evidence", []))
+
+    available_evidence = {
+        "sql": bool(evidence["sql_results"]),
+        "sop": bool(evidence["sop_results"]),
+        "rules": bool(evidence["rule_results"]),
+    }
+
+    supported_categories = {"sql", "sop", "rules"}
+
+    unsupported = required - supported_categories
+
+    if unsupported:
+        raise ValueError(
+            f"Unsupported evidence categories: {sorted(unsupported)}"
+        )
+
+    validated = [
+        category
+        for category in ("sql", "sop", "rules")
+        if category in required and available_evidence[category]
+    ]
+
+    missing = required - set(validated)
+
+    attempts = state.get("validation_attempts", 0) + 1
+
+    status = "incomplete" if missing else "complete"
+
+    validation_errors = [
+        error
+        for error in state.get("errors", [])
+        if not error.startswith(
+            "Required evidence was not retrieved:"
+        )
+    ]
+
+    if missing and attempts >= MAX_EVIDENCE_VALIDATION_ATTEMPTS:
+        validation_errors.append(
+            "Required evidence was not retrieved after recovery: "
+            + ", ".join(sorted(missing))
+        )
+
+    return {
+        "sql_results": evidence["sql_results"],
+        "sop_context": evidence["sop_context"],
+        "sop_results": evidence["sop_results"],
+        "rule_results": evidence["rule_results"],
+        "sources": evidence["sources"],
+        "validated_evidence": validated,
+        "validation_attempts": attempts,
+        "evidence_validation_status": status,
+        "errors": validation_errors,
+    }
+
+
+def evidence_recovery_node(
+    state: ColdChainAgentState,
+) -> dict:
+    """
+    Prepare a targeted instruction for one evidence-retrieval
+    recovery attempt.
+    """
+
+    required = set(state.get("required_evidence", []))
+    validated = set(state.get("validated_evidence", []))
+    missing = required - validated
+
+    if not missing:
+        return {"recovery_instruction": ""}
+
+    tool_guidance = {
+        "sql": (
+            "Retrieve the required operational telemetry using "
+            "the appropriate SQL tool."
+        ),
+        "sop": (
+            "Retrieve relevant official procedures using "
+            "search_cold_chain_sop."
+        ),
+        "rules": (
+            "Evaluate the required deterministic rules using "
+            "evaluate_cold_chain_rules. Use an actual telemetry_id "
+            "from retrieved records or explicitly provided by "
+            "the user. Never invent an ID."
+        ),
+    }
+
+    instructions = "\n".join(
+        f"- {tool_guidance[category]}"
+        for category in ("sql", "sop", "rules")
+        if category in missing
+    )
+
+    recovery_instruction = (
+        "EVIDENCE RECOVERY ATTEMPT\n\n"
+        "The previous retrieval attempt did not provide all "
+        "required evidence categories.\n\n"
+        f"Missing categories: {', '.join(sorted(missing))}\n\n"
+        "Retrieve only the missing evidence categories. "
+        "Preserve all existing evidence and do not repeat "
+        "successful retrievals unnecessarily.\n\n"
+        f"{instructions}\n\n"
+        "If the available tools or data cannot provide the "
+        "required evidence, do not fabricate it. Finish the "
+        "retrieval attempt honestly."
+    )
+
+    return {
+        "recovery_instruction": recovery_instruction,
+    }
+
+
+def route_after_evidence_validation(
+    state: ColdChainAgentState,
+) -> str:
+    status = state.get("evidence_validation_status", "incomplete")
+    attempts = state.get("validation_attempts", 0)
+
+    if status == "complete":
+        return "response"
+
+    if attempts < MAX_EVIDENCE_VALIDATION_ATTEMPTS:
+        return "recover"
+
+    return "response"
 
 def build_agent_graph(checkpointer=None):
     workflow = StateGraph(ColdChainAgentState)
 
     workflow.add_node("agent", agent_node)
     workflow.add_node("tools", agent_tool_node)
+    workflow.add_node(
+        "validate_evidence",
+        evidence_validation_node,
+    )
     workflow.add_node("response", response_node)
-
+    workflow.add_node(
+    "recover",
+    evidence_recovery_node,
+)
     workflow.add_edge(START, "agent")
 
     workflow.add_conditional_edges(
@@ -45,32 +191,27 @@ def build_agent_graph(checkpointer=None):
         route_after_agent,
         {
             "tools": "tools",
-            "finish": "response",
+            "validate_evidence": "validate_evidence",
         },
     )
 
     workflow.add_edge("tools", "agent")
+
+    workflow.add_conditional_edges(
+        "validate_evidence",
+        route_after_evidence_validation,
+        {
+            "recover": "recover",
+            "response": "response",
+        },
+    )
+    workflow.add_edge("recover", "agent")
     workflow.add_edge("response", END)
 
     return workflow.compile(checkpointer=checkpointer)
 
 
-agent_graph = build_agent_graph(
-    checkpointer=agent_checkpointer
-)
-
-
-def invoke_agent_graph(
-    state: ColdChainAgentState,
-    thread_id: str | None = None,
-):
-    """
-    Invoke ColdChain-AI with session memory and bounded execution.
-
-    Previous messages are restored from the checkpoint.
-    Only new messages should be supplied for an existing session.
-    """
-
+def invoke_agent_graph(state, thread_id=None):
     if thread_id is None:
         thread_id = f"coldchain-{uuid4().hex}"
 
@@ -79,12 +220,33 @@ def invoke_agent_graph(
 
     invocation_state = dict(state)
 
-    # Read the existing checkpoint for this session.
-    config = {
-        "configurable": {
-            "thread_id": thread_id,
-        }
-    }
+    provided_required = invocation_state.get("required_evidence")
+
+    if provided_required is None:
+        required_evidence = infer_required_evidence(
+            question=invocation_state.get("question", ""),
+            intent=invocation_state.get("intent", ""),
+        )
+    else:
+        if not isinstance(provided_required, (list, tuple, set)):
+            raise TypeError(
+                "required_evidence must be a list, tuple, or set."
+            )
+
+        allowed_categories = {"sql", "sop", "rules"}
+
+        required_evidence = list(dict.fromkeys(provided_required))
+
+        if not all(
+            isinstance(category, str)
+            and category in allowed_categories
+            for category in required_evidence
+        ):
+            raise ValueError(
+                "required_evidence may contain only: sql, sop, rules."
+            )
+
+    config = {"configurable": {"thread_id": thread_id}}
 
     snapshot = agent_graph.get_state(config)
 
@@ -94,18 +256,27 @@ def invoke_agent_graph(
         else []
     )
 
-    # Calculate the starting index for current-turn evidence.
     turn_start_index = len(previous_messages)
 
-    # Reset all per-turn evidence and response fields.
     invocation_state.update({
         "turn_start_index": turn_start_index,
         "sql_results": [],
         "sop_context": [],
+        "sop_results": [],
         "rule_results": [],
+        "required_evidence": required_evidence,
+        "validated_evidence": [],
+        "validation_attempts": 0,
+        "evidence_validation_status": "pending",
+        "recovery_instruction": "",
         "answer": "",
         "sources": [],
         "errors": [],
+
+        # Reset final response diagnostics for this turn
+        "response_validation_status": "pending",
+        "response_used_fallback": False,
+        "response_validation_issues": [],
     })
 
     return agent_graph.invoke(
@@ -117,3 +288,102 @@ def invoke_agent_graph(
             },
         },
     )
+
+
+def infer_required_evidence(
+    question: str,
+    intent: str = "",
+) -> list[str]:
+    """
+    Infer which evidence categories a request requires.
+
+    Categories:
+        sql   - operational telemetry and database records
+        sop   - official SOP and policy information
+        rules - deterministic cold-chain rule evaluation
+    """
+
+    if not isinstance(question, str):
+        raise TypeError("question must be a string.")
+
+    if not isinstance(intent, str):
+        raise TypeError("intent must be a string.")
+
+    text = f"{question} {intent}".casefold()
+
+    required = set()
+
+    sql_indicators = (
+        "get_telemetry_overview",
+        "get_tier2_escalation_candidates",
+        "get_temperature_review_candidates",
+        "telemetry data",
+        "telemetry records",
+        "telemetry overview",
+        "shipment records",
+        "shipment status",
+        "operational data",
+        "operational records",
+        "latest records",
+        "recent records",
+        "database records",
+        "sql evidence",
+        "temperature readings",
+        "delay probability",
+    )
+
+    sop_indicators = (
+        "search_cold_chain_sop",
+        "standard operating procedure",
+        "official policy",
+        "official sop",
+        "sop procedures",
+        "official procedure",
+        "mitigation procedure",
+        "diversion procedure",
+        "temperature control",
+        "cold-chain requirements",
+        "cold chain requirements",
+        "escalation procedure",
+    )
+
+
+    rule_indicators = (
+        "evaluate_cold_chain_rules",
+        "deterministic rule",
+        "deterministic cold-chain rule",
+        "deterministic cold chain rule",
+        "rule engine",
+        "rule evaluation",
+        "evaluate the rules",
+        "evaluate rules",
+        "evaluate the deterministic",
+        "apply the rules",
+        "rule outcomes",
+        "rule results",
+        "rule status",
+        "triggered rules",
+        "cold chain rules",
+        "cold-chain rules",
+    )
+
+
+    if any(indicator in text for indicator in sql_indicators):
+        required.add("sql")
+
+    if any(indicator in text for indicator in sop_indicators):
+        required.add("sop")
+
+    if any(indicator in text for indicator in rule_indicators):
+        required.add("rules")
+
+    return [
+        category
+        for category in ("sql", "sop", "rules")
+        if category in required
+    ]
+
+
+agent_graph = build_agent_graph(
+    checkpointer=agent_checkpointer
+)

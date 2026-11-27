@@ -5,8 +5,10 @@ from langchain_core.messages import (
     ToolMessage,
 )
 
-from app.agents.nodes import _get_conversation_context
-
+from app.agents.nodes import (
+    _get_conversation_context,
+    _get_final_response_context,
+)
 
 def main():
     print("========== CONVERSATION CONTEXT TESTS ==========")
@@ -118,6 +120,47 @@ def main():
         for m in context
     )
     print("TEST 7 - Current tool response retained: PASS")
+
+
+    # FINAL RESPONSE CONTEXT TESTS
+    final_context = _get_final_response_context(state)
+
+    # TEST 8: Historical conversation is retained.
+    assert any(
+        isinstance(m, HumanMessage)
+        and m.content == "Find my latest shipment."
+        for m in final_context
+    )
+    assert any(
+        isinstance(m, AIMessage)
+        and m.content == "I found three shipments."
+        for m in final_context
+    )
+    print("TEST 8 - Historical conversation retained: PASS")
+
+    # TEST 9: Current user question is retained.
+    assert any(
+        isinstance(m, HumanMessage)
+        and m.content == "Explain the latest result."
+        for m in final_context
+    )
+    print("TEST 9 - Current user question retained: PASS")
+
+    # TEST 10: Current-turn AI tool call is excluded.
+    assert not any(
+        isinstance(m, AIMessage)
+        and getattr(m, "tool_calls", [])
+        for m in final_context
+    )
+    print("TEST 10 - Current AI tool call excluded: PASS")
+
+    # TEST 11: Current-turn tool response is excluded.
+    assert not any(
+        isinstance(m, ToolMessage)
+        for m in final_context
+    )
+    print("TEST 11 - Current tool response excluded: PASS")
+
 
     print("\nALL CONVERSATION CONTEXT TESTS: PASS")
 

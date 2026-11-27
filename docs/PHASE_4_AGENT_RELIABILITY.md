@@ -1,519 +1,293 @@
-# Phase 4 — Agent Reliability, Conversation Management & Regression Testing
+# Phase 4 – AI Agent Development: Reliability and Conversation Management
 
+## 1. Overview
 
-
-\## 1. Overview
-
-
-
-Phase 4 develops the ColdChain-AI agent from a basic tool-calling workflow into a more reliable, stateful LangGraph application.
-
-
+Phase 4 develops ColdChain-AI from a basic tool-calling workflow into a more reliable, stateful and evidence-oriented LangGraph application.
 
 The implementation focuses on:
 
+- LangGraph agent orchestration.
+- Groq-powered LLM integration.
+- SQL Server and SOP retrieval.
+- Deterministic cold-chain rule evaluation.
+- Evidence validation and targeted recovery.
+- Current-turn evidence isolation.
+- Response grounding and evidence-based fallbacks.
+- Conversation memory and session isolation.
+- Tool failure handling and bounded LLM retries.
+- Automated regression testing.
 
+The objective is to ensure that generated answers remain consistent with available evidence and clearly communicate missing information and operational limitations.
 
-\- LangGraph agent orchestration.
-
-\- Groq-powered LLM integration.
-
-\- SQL Server and SOP retrieval tool integration.
-
-\- Conversation memory and session isolation.
-
-\- Current-turn evidence isolation.
-
-\- Tool failure handling.
-
-\- LLM rate-limit retry handling.
-
-\- Evidence-based response generation.
-
-\- Regression testing of agent and infrastructure components.
-
-
-
-\## 2. Architecture
-
-
-
-The agent workflow uses three primary graph nodes:
-
-
-
-1\. \*\*Agent node:\*\* Receives the user's question and decides whether tools are required.
-
-2\. \*\*Tool node:\*\* Executes selected SQL Server or SOP retrieval tools.
-
-3\. \*\*Response node:\*\* Produces a final answer grounded in the evidence collected during the current turn.
-
-
-
-The graph is compiled with a LangGraph checkpointer.
-
-
-
-\### Technology stack
-
-
+## 2. Technology Stack
 
 | Component | Technology |
-
 |---|---|
-
 | Agent orchestration | LangGraph |
-
 | LLM provider | Groq |
-
 | LLM integration | LangChain Groq |
-
 | LLM model | openai/gpt-oss-120b |
-
 | Database | Microsoft SQL Server |
-
 | Database connectivity | pyodbc |
-
-| SOP retrieval | Local vector store |
-
+| SOP retrieval | Local FAISS vector store |
 | Embeddings | sentence-transformers/all-MiniLM-L6-v2 |
-
 | Embedding dimensions | 384 |
-
 | Conversation checkpointing | LangGraph InMemorySaver |
+| Application language | Python |
 
+## 3. Agent Architecture
 
+The agent uses a stateful LangGraph workflow.
 
-\## 3. Agent tools
+### Graph nodes
 
+1. **Agent:** Interprets the request and decides whether tools are required.
+2. **Tools:** Executes the selected tools.
+3. **Validate Evidence:** Checks whether the required evidence has been collected.
+4. **Recover:** Attempts targeted evidence retrieval when validation identifies missing evidence.
+5. **Response:** Generates the final answer using available evidence and response instructions.
 
+The graph uses a recursion limit of 15 and permits a maximum of two evidence-validation attempts.
 
-The agent integrates SQL Server and SOP retrieval tools.
+The workflow supports direct answers when external evidence is not required.
 
+## 4. Evidence Sources and Agent Tools
 
+### 4.1 SQL Server tools
 
-\### SQL tools
+The agent accesses approved semantic views:
 
+- `agent_views.vw_telemetry_overview`
+- `agent_views.vw_tier2_escalation_candidates`
+- `agent_views.vw_temperature_review_candidates`
 
+The corresponding tools are:
 
-\- `get\_telemetry\_overview`
+- `get_telemetry_overview`
+- `get_tier2_escalation_candidates`
+- `get_temperature_review_candidates`
 
-\- `get\_tier2\_escalation\_candidates`
+Database access uses a restricted application login. The agent does not receive unrestricted raw-table access or database write permissions.
 
-\- `get\_temperature\_review\_candidates`
+### 4.2 SOP retrieval
 
+The agent uses `search_cold_chain_sop` to retrieve relevant sections from `Cold_Chain_IncidentSOP_v2.md`.
 
+The current SOP version is v2.4.
 
-These tools retrieve operational information from restricted semantic views.
+The retrieval pipeline uses local FAISS storage and sentence-transformer embeddings.
 
+Retrieved metadata includes:
 
+- Source document.
+- Document version.
+- Effective date.
+- Section number.
+- Section title.
+- Similarity score.
 
-The AI agent uses the restricted SQL login and does not require direct access to raw operational tables.
+A minimum similarity threshold of 0.38 is applied before retrieved sections are returned.
 
+### 4.3 Deterministic rule evaluation
 
+The agent integrates `evaluate_cold_chain_rules` through the application's deterministic rule engine.
 
-\### SOP retrieval tool
+The rule engine evaluates cold-chain conditions without delegating rule calculations or status decisions to the LLM.
 
+Rule outcomes are preserved using three explicit statuses:
 
+- `triggered`
+- `not_triggered`
+- `not_evaluable`
 
-\- `search\_cold\_chain\_sop`
+Missing required attributes result in `not_evaluable`, rather than an assumed result.
 
+The final response must preserve these statuses and must not reinterpret them as operational actions already executed.
 
+## 5. Evidence Validation and Recovery
 
-The SOP tool retrieves relevant sections from the local vector store.
+The evidence-validation workflow checks whether the evidence required by the current request has been collected.
 
+When required evidence is missing:
 
+1. The validation node identifies missing evidence categories.
+2. A recovery instruction identifies the missing evidence.
+3. The agent receives another opportunity to retrieve the required information.
+4. Evidence validation runs again.
+5. The graph proceeds to response generation when validation succeeds or the retry limit is reached.
 
-Retrieval includes source metadata such as:
+The bounded retry mechanism prevents indefinite recovery loops.
 
+Validation diagnostics are also made available to the final response-generation process.
 
+## 6. Current-Turn Evidence Isolation
 
-\- Source document.
+The implementation separates historical conversation context from current-turn evidence.
 
-\- Document version.
+At the beginning of each turn, the workflow records `turn_start_index`.
 
-\- Effective date.
+The evidence collector processes messages belonging to the current turn and excludes historical tool results.
 
-\- Section number.
+It also filters unsuccessful, malformed, empty and not-found tool responses.
 
-\- Section title.
+This prevents an earlier SQL result, SOP retrieval or rule evaluation from being incorrectly reused as fresh evidence for a later question.
 
-\- Similarity score.
+The implementation preserves relevant conversation history separately from the evidence used to ground the current answer.
 
+## 7. Response Grounding and Fallbacks
 
+The response-generation process uses current-turn evidence and source metadata to generate an answer.
 
-A minimum similarity threshold of 0.38 is applied before retrieved sections are returned to the agent.
+The response-grounding layer checks for:
 
+- Unsupported SOP applicability claims.
+- Incorrect or missing deterministic rule statuses.
+- Unsupported claims that operational actions were executed.
+- Unsupported citation markers.
+- Responses that violate evaluation-only request constraints.
+- Claims that go beyond available evidence.
 
+When a generated response fails grounding validation, the application can replace it with an evidence-based fallback.
 
-\## 4. Conversation memory
+The fallback logic preserves available SQL, SOP and deterministic rule evidence while communicating missing information and limitations.
 
+A dedicated temperature-review fallback is also implemented.
 
+Fallback responses are intended to be safer alternatives to unsupported LLM-generated answers; they do not independently establish facts that are absent from the underlying evidence.
 
-The LangGraph workflow maintains conversation state using a thread identifier.
+## 8. SOP Applicability Safeguards
 
+The application distinguishes between describing a general SOP procedure and claiming that the procedure applies to a particular shipment.
 
+For example, the temperature procedure concerns fresh perishables maintained between 0°C and 4°C.
 
-Important implementation details:
+A reading above 4°C alone does not establish that the cargo is fresh perishable.
 
+Similarly, a port-congestion procedure requires evidence identifying the relevant port.
 
+When attributes such as `cargo_category` or `port_name` are unavailable, the agent must communicate that applicability cannot be confirmed.
 
-\- Messages are accumulated using LangGraph's message-state mechanism.
+The application must not convert missing information into an unsupported operational conclusion.
 
-\- Each conversation uses a separate thread identifier.
+## 9. Conversation Memory and Session Isolation
 
-\- Previous conversation messages can provide context for follow-up questions.
-
-\- Historical tool messages are excluded from the conversational context supplied to the LLM.
-
-\- Current-turn tool messages remain available for evidence collection.
-
-
-
-\### Session isolation
-
-
-
-Separate thread identifiers prevent one session from retrieving another session's conversation checkpoint.
-
-
-
-This behavior was tested using two independent sessions.
-
-
-
-\### Checkpoint limitation
-
-
-
-The current implementation uses `InMemorySaver`.
-
-
-
-Consequently:
-
-
-
-\- Conversation checkpoints remain available while the application process is running.
-
-\- Different thread identifiers are isolated.
-
-\- Checkpoints are not durable across application restarts.
-
-\- Production deployment requires a persistent checkpoint backend, such as an appropriately configured database-backed LangGraph checkpointer.
-
-
-
-\## 5. Current-turn evidence isolation
-
-
-
-A critical reliability improvement is the separation of historical conversation context from current-turn evidence.
-
-
-
-At the beginning of each turn, the workflow records `turn\_start\_index`.
-
-
-
-The evidence collector processes only messages created during the current turn.
-
-
-
-It collects successful tool results and excludes failed tool responses.
-
-
-
-This prevents an earlier tool result from being incorrectly reused as fresh evidence for a later question.
-
-
-
-The workflow maintains separate fields for:
-
-
-
-\- SQL results.
-
-\- SOP context.
-
-\- Rule results.
-
-\- Answer.
-
-\- Sources.
-
-\- Errors.
-
-
-
-The `rule\_results` state field is available, but the Phase 3 deterministic rule engine should not be considered integrated into the agent workflow unless explicitly connected.
-
-
-
-\## 6. Failure handling and retries
-
-
-
-\### SQL and SOP tool failures
-
-
-
-The implementation handles tool failures without treating failed operations as successful evidence.
-
-
-
-Tested failure scenarios include:
-
-
-
-\- Database connection failure.
-
-\- SQL query execution failure.
-
-\- SQL fetch failure.
-
-\- Cursor and connection cleanup.
-
-\- SOP vector-store failure.
-
-\- Malformed SOP retrieval metadata.
-
-\- Empty SOP retrieval results.
-
-
-
-Failed tool messages are excluded from successful evidence collection.
-
-
-
-\### LLM rate-limit handling
-
-
-
-The Groq integration includes bounded retry handling.
-
-
+The LangGraph workflow maintains conversation state using thread identifiers.
 
 The implementation supports:
 
+- Retention of relevant conversation history.
+- Follow-up questions within a conversation.
+- Isolation between separate conversation threads.
+- Prevention of duplicate messages.
+- Separation of historical context from current-turn tool evidence.
 
+The current implementation uses `InMemorySaver`.
 
-\- A maximum of three LLM attempts.
+Consequently, checkpoints are not durable across application restarts. Persistent checkpoint storage remains a future improvement.
 
-\- Retry-After information when available.
+## 10. Failure Handling and LLM Retries
 
-\- Parsing of retry delays from rate-limit messages.
+### SQL and SOP failures
 
-\- Exponential fallback delay.
+The implementation handles tool failures without treating unsuccessful operations as successful evidence.
 
-\- A maximum retry delay of 60 seconds.
+Tested failure scenarios include:
 
-\- Propagation of failures after retry exhaustion.
+- Database connection failures.
+- SQL query execution failures.
+- SQL fetch failures.
+- Cursor and connection cleanup.
+- SOP vector-store failures.
+- Malformed SOP metadata.
+- Empty retrieval results.
 
-\- No automatic retry for unrelated exception types.
+### Groq rate-limit handling
 
+The Groq integration includes bounded retry handling for supported rate-limit conditions.
 
+The implementation includes:
 
-\## 7. Evidence-based answer generation
+- A maximum of three LLM attempts.
+- Retry-After handling when available.
+- Parsing retry delays from rate-limit messages.
+- Exponential fallback delay.
+- A maximum retry delay of 60 seconds.
+- Failure propagation after retry exhaustion.
+- No automatic retry for unrelated exception types.
 
+## 11. Regression Testing
 
+The complete automated test runner discovers and executes test scripts under `scripts/` sequentially.
 
-The response node uses the current question, conversation context, successful tool evidence, and source metadata to generate the final answer.
+The test coverage includes the following areas:
 
-
-
-The agent's instructions emphasize:
-
-
-
-\- Do not invent shipment identifiers.
-
-\- Do not assume missing cargo categories or port identities.
-
-\- Do not claim that an SOP condition has been confirmed when required information is unavailable.
-
-\- Do not present retrieval similarity scores as operational risk probabilities.
-
-\- Do not claim that an action was executed when the agent only provided a recommendation.
-
-\- Distinguish verified database results from missing or unavailable information.
-
-
-
-\## 8. Regression testing
-
-
-
-A total of 25 Phase 4 test modules were executed across three batches.
-
-
-
-All 25 passed.
-
-
-
-\### Batch 1 — Reliability and conversation management
-
-
-
-1\. `test\_graph\_recursion`
-
-2\. `test\_sql\_tool\_failures`
-
-3\. `test\_sop\_tool\_failures`
-
-4\. `test\_failed\_tool\_evidence`
-
-5\. `test\_conversation\_memory`
-
-6\. `test\_conversation\_context`
-
-7\. `test\_turn\_evidence\_isolation`
-
-8\. `test\_live\_conversation\_memory`
-
-
-
-\### Batch 2 — Agent behavior and integrated workflows
-
-
-
-9\. `test\_agent\_direct\_answer`
-
-10\. `test\_agent\_evidence`
-
-11\. `test\_agent\_evidence\_quality`
-
-12\. `test\_agent\_temperature\_tool`
-
-13\. `test\_agent\_tier2\_tool`
-
-14\. `test\_agent\_tool\_calling`
-
-15\. `test\_integrated\_agent`
-
-
-
-\### Batch 3 — Infrastructure and SOP retrieval
-
-
-
-16\. `test\_agent\_db\_connection`
-
-17\. `test\_agent\_permissions`
-
-18\. `test\_agent\_sql\_tools`
-
-19\. `test\_groq\_connection`
-
-20\. `test\_sop\_document\_loader`
-
-21\. `test\_sop\_edge\_cases`
-
-22\. `test\_sop\_embeddings`
-
-23\. `test\_sop\_relevance\_filter`
-
-24\. `test\_sop\_retrieval`
-
-25\. `test\_sop\_tool`
-
-
-
-\### Additional retry tests
-
-
-
-The separate `tests/test\_llm\_retry.py` suite was also executed successfully.
-
-
-
-\### Important validation results
-
-
-
-\- SQL Server connection succeeded.
-
-\- Restricted agent login was verified.
-
-\- 32,065 telemetry records were accessible.
-
-\- Raw-table access was blocked for the restricted account.
-
-\- Unauthorized data modification permissions were not granted.
-
-\- Groq model connectivity succeeded.
-
-\- SOP embeddings were generated with 384 dimensions.
-
-\- SOP retrieval and relevance filtering tests passed.
-
-\- Live conversation memory and session isolation tests passed.
-
-\- Integrated SQL-only, SOP-only, and combined workflows passed.
-
-
-
-\## 9. Known limitations
-
-
-
-1\. Conversation checkpoints are stored in process memory and are not durable across restarts.
-
-2\. Production-grade persistent conversation storage has not yet been implemented.
-
-3\. The Phase 3 deterministic rule engine is not yet connected to the agent's tool list.
-
-4\. The source dataset does not contain all business attributes required to evaluate every SOP condition.
-
-5\. The agent provides recommendations based on available evidence; it does not directly execute logistics operations.
-
-
-
-\## 10. Phase 4 completion criteria
-
-
-
-| Area | Status |
-
+| Area | Coverage |
 |---|---|
+| Agent permissions | Restricted database access |
+| Database connectivity | SQL Server connection |
+| SQL integration | Semantic-view tools and SQL failures |
+| SOP pipeline | Document loading, embeddings and retrieval |
+| SOP reliability | Relevance filtering, edge cases and failures |
+| Deterministic rules | Rule evaluation and agent integration |
+| Evidence collection | Evidence quality and source attribution |
+| Evidence isolation | Current-turn and historical evidence separation |
+| Evidence validation | Required evidence checks |
+| Recovery | Targeted recovery and retry limits |
+| Response grounding | Unsupported claims and fallback responses |
+| Applicability safeguards | Cargo and port evidence requirements |
+| Conversation management | Context and session isolation |
+| Graph reliability | Recursion and integrated workflows |
+| LLM integration | Groq connectivity and agent workflows |
 
-| LangGraph orchestration | Passed |
+### Latest full-suite verification
 
-| Groq integration | Passed |
+The latest full execution completed successfully:
 
-| SQL tool integration | Passed |
+| Result | Count |
+|---|---:|
+| Test scripts discovered | 37 |
+| Passed | 37 |
+| Failed | 0 |
+| Blocked | 0 |
+| Timed out | 0 |
+| Runner errors | 0 |
+| Interrupted | 0 |
+| Skipped | 0 |
 
-| SOP retrieval integration | Passed |
+**Overall result: 37/37 test scripts passed.**
 
-| Conversation memory | Passed |
+The result is recorded in `scripts_test_results.txt`.
 
-| Session isolation | Passed |
+The test runner also includes rate-limit detection and incremental report saving so that provider quota exhaustion is not mistaken for an application-code failure.
 
-| Current-turn evidence isolation | Passed |
+## 12. Known Limitations
 
-| Tool failure handling | Passed |
+1. Conversation checkpoints currently use `InMemorySaver` and are not durable across application restarts.
+2. Persistent conversation storage has not yet been implemented.
+3. Missing source-data attributes can prevent confirmation of specific SOP applicability.
+4. Pattern-based response validation cannot guarantee detection of every possible unsupported statement.
+5. LLM-dependent workflows require Groq availability and sufficient provider quota.
+6. The agent provides evidence-based information and recommendations; it does not directly execute logistics operations.
+7. Database evidence quality remains dependent on the underlying source data.
 
-| LLM retry handling | Passed |
+## 13. Future Improvements
 
-| Evidence-based response generation | Passed |
+Potential improvements include:
 
-| Regression testing | 25/25 modules passed |
+- Persistent LangGraph checkpoint storage.
+- Stronger structured evidence schemas.
+- More comprehensive rule-result and telemetry-ID association validation.
+- Additional adversarial and regression tests.
+- Automated response-grounding evaluation.
+- Observability for tool execution, validation and recovery.
+- Further operational safety and auditability improvements.
 
-| Persistent checkpoint storage | Not implemented |
+## 14. Phase Status
 
+**Phase 4 – AI Agent Development: Reliability and conversation-management implementation completed.**
 
+The latest full regression run passed all 37 test scripts.
 
-\## 11. Conclusion
+Persistent checkpoint storage and additional hardening remain future improvements.
 
-
-
-Phase 4 establishes a tested, stateful, evidence-oriented ColdChain-AI agent.
-
-
-
-The implementation demonstrates agent orchestration, restricted database access, local SOP retrieval, conversation management, failure handling, and regression testing.
-
-
-
-Persistent checkpoint storage and deterministic rule-engine integration remain explicit future engineering tasks rather than completed capabilities.
+**Next planned phase: Phase 5 – FastAPI Backend.**

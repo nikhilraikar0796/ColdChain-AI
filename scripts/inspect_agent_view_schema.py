@@ -1,11 +1,6 @@
 
-import getpass
-import pyodbc
+from app.db.connection import get_db_connection
 
-
-SERVER = "tcp:127.0.0.1,1433"
-DATABASE = "ColdChainDB"
-USERNAME = "coldchain_agent_login"
 
 VIEWS = [
     "vw_telemetry_overview",
@@ -15,22 +10,11 @@ VIEWS = [
 
 
 def main():
-    password = getpass.getpass("SQL Server agent password: ")
+    print("\nConnecting with the restricted application database account...")
 
-    connection_string = (
-        "DRIVER={ODBC Driver 18 for SQL Server};"
-        f"SERVER={SERVER};"
-        f"DATABASE={DATABASE};"
-        f"UID={USERNAME};"
-        f"PWD={{{password}}};"
-        "Encrypt=yes;"
-        "TrustServerCertificate=yes;"
-        "Connection Timeout=10;"
-    )
+    connection = get_db_connection()
 
-    print("\nConnecting with the restricted agent account...")
-
-    with pyodbc.connect(connection_string) as connection:
+    try:
         cursor = connection.cursor()
 
         print("\n========== AGENT VIEW SCHEMA ==========")
@@ -50,7 +34,13 @@ def main():
             for column in columns:
                 print(f"- {column}")
 
+        cursor.close()
+
         print("\nSchema inspection completed successfully.")
+
+    finally:
+        connection.close()
+        print("Database connection closed.")
 
 
 if __name__ == "__main__":

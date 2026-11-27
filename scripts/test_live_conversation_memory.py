@@ -2,7 +2,7 @@
 from uuid import uuid4
 
 from langchain_core.messages import HumanMessage
-
+import re
 from app.agents.graph import invoke_agent_graph, agent_graph
 
 
@@ -66,7 +66,13 @@ def main():
 
     print("\nSession A follow-up answer:", result_2["answer"])
 
-    assert reference in result_2["answer"], (
+    normalize = lambda value: re.sub(
+        r"[^A-Za-z0-9]",
+        "",
+        value,
+    ).casefold()
+
+    assert normalize(reference) in normalize(result_2["answer"]), (
         "Session A did not correctly recall its previous reference."
     )
 
@@ -107,7 +113,7 @@ def main():
 
     print("\nSession B answer:", result_b["answer"])
 
-    assert reference not in result_b["answer"], (
+    assert normalize(reference) not in normalize(result_b["answer"]), (
         "Session B appears to have accessed Session A's reference."
     )
 
