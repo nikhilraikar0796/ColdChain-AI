@@ -24,3 +24,6 @@ langchain-groq==1.2.0
 # Local Embeddings and Vector Search
 sentence-transformers==5.2.2
 faiss-cpu==1.13.2
+# FastAPI Backend
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
