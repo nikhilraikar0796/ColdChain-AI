@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 import app.api.main as main_module
 from app.api.main import app
 import app.api.routes.chat as chat_route
+import app.api.routes.dashboard as dashboard_route
 
 
 client = TestClient(app)
@@ -162,3 +163,129 @@ def test_mcp_lifespan_initializes_agent_graph(monkeypatch):
     assert response.status_code == 200
     assert calls["loaded"] is True
     assert calls["tools"] == ["mock-mcp-tool"]
+
+
+def test_dashboard_metrics_success(monkeypatch):
+    class FakeCursor:
+        def __init__(self):
+            self.description = None
+            self.query_count = 0
+            self.closed = False
+
+        def execute(self, query):
+            self.query_count += 1
+
+            if self.query_count == 1:
+                self.description = None
+            elif self.query_count == 2:
+                self.description = None
+            else:
+                self.description = [
+                    ("telemetry_id",),
+                    ("recorded_at",),
+                    ("latitude",),
+                    ("longitude",),
+                    ("iot_temperature",),
+                    ("risk_classification",),
+                    ("delay_probability",),
+                    ("eta_variation_hours",),
+                    ("traffic_congestion_level",),
+                    ("port_congestion_level",),
+                    ("disruption_likelihood_score",),
+                ]
+
+        def fetchone(self):
+            return (
+                32065,
+                8674,
+                21817,
+                0.044791,
+                0.699076,
+                "2021-01-01T00:00:00",
+                "2024-08-29T00:00:00",
+            )
+
+        def fetchall(self):
+            if self.query_count == 2:
+                return [
+                    ("High Risk", 23944),
+                    ("Low Risk", 3110),
+                    ("Moderate Risk", 5011),
+                ]
+
+            return [
+                (
+                    32065,
+                    "2024-08-29T00:00:00",
+                    40.3,
+                    -77.0,
+                    3.5,
+                    "High Risk",
+                    0.8,
+                    1.2,
+                    5.0,
+                    4.0,
+                    0.9,
+                )
+            ]
+
+        def close(self):
+            self.closed = True
+
+    class FakeConnection:
+        def __init__(self):
+            self.fake_cursor = FakeCursor()
+            self.closed = False
+
+        def cursor(self):
+            return self.fake_cursor
+
+        def close(self):
+            self.closed = True
+
+    fake_connection = FakeConnection()
+
+    monkeypatch.setattr(
+        dashboard_route,
+        "get_db_connection",
+        lambda: fake_connection,
+    )
+
+    response = client.get("/api/v1/dashboard")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["summary"]["total_records"] == 32065
+    assert data["summary"]["temperature_above_4c"] == 8674
+    assert data["summary"]["temperature_below_0c"] == 21817
+    assert len(data["risk_distribution"]) == 3
+    assert data["risk_distribution"][0]["risk_classification"] == "High Risk"
+    assert data["risk_distribution"][0]["record_count"] == 23944
+    assert len(data["recent_records"]) == 1
+    assert data["recent_records_limit"] == 20
+
+    assert fake_connection.closed is True
+    assert fake_connection.fake_cursor.closed is True
+
+
+def test_dashboard_database_failure_is_sanitized(monkeypatch, caplog):
+    def failing_connection():
+        raise RuntimeError("controlled database failure")
+
+    monkeypatch.setattr(
+        dashboard_route,
+        "get_db_connection",
+        failing_connection,
+    )
+
+    response = client.get("/api/v1/dashboard")
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "Dashboard metrics are temporarily unavailable."
+    }
+
+    assert "controlled database failure" not in response.text
+    assert "controlled database failure" in caplog.text
