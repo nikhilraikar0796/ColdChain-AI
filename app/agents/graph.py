@@ -1,6 +1,6 @@
 
 """LangGraph orchestration for the ColdChain-AI agent."""
-
+import re
 from uuid import uuid4
 
 from langgraph.graph import StateGraph, START, END
@@ -406,18 +406,15 @@ async def ainvoke_agent_graph(state, thread_id=None):
         },
     )
 
-
 def infer_required_evidence(
     question: str,
     intent: str = "",
 ) -> list[str]:
     """
-    Infer which evidence categories a request requires.
+    Infer required evidence categories from positive request instructions.
 
-    Categories:
-        sql   - operational telemetry and database records
-        sop   - official SOP and policy information
-        rules - deterministic cold-chain rule evaluation
+    Explicitly rejected evidence categories must not be treated
+    as requested evidence.
     """
 
     if not isinstance(question, str):
@@ -428,7 +425,12 @@ def infer_required_evidence(
 
     text = f"{question} {intent}".casefold()
 
-    required = set()
+    # Remove explicitly negative instructions before keyword matching.
+    inference_text = re.sub(
+        r"\b(?:do not|don't|never|without)\b[^.!?;]*",
+        " ",
+        text,
+    )
 
     sql_indicators = (
         "get_telemetry_overview",
@@ -462,6 +464,10 @@ def infer_required_evidence(
         "cold-chain requirements",
         "cold chain requirements",
         "escalation procedure",
+        "search the sop",
+        "retrieve the sop",
+        "sop search",
+        "cold chain incident sop",
     )
 
     rule_indicators = (
@@ -483,13 +489,18 @@ def infer_required_evidence(
         "cold-chain rules",
     )
 
-    if any(indicator in text for indicator in sql_indicators):
+    required = set()
+
+    if any(item in inference_text for item in sql_indicators):
         required.add("sql")
 
-    if any(indicator in text for indicator in sop_indicators):
+    if (
+        re.search(r"\bsop\b", inference_text)
+        or any(item in inference_text for item in sop_indicators)
+    ):
         required.add("sop")
 
-    if any(indicator in text for indicator in rule_indicators):
+    if any(item in inference_text for item in rule_indicators):
         required.add("rules")
 
     return [
@@ -497,7 +508,6 @@ def infer_required_evidence(
         for category in ("sql", "sop", "rules")
         if category in required
     ]
-
 
 # Preserve the original local graph for regression tests.
 agent_graph = build_agent_graph(
