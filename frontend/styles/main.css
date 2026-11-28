@@ -1,0 +1,198 @@
+
+/* ColdChain-AI | Enterprise Operations Interface */
+
+:root {
+    --cc-bg: #0b1220;
+    --cc-surface: #111c2e;
+    --cc-surface-light: #17253a;
+    --cc-border: #26364d;
+    --cc-text: #e7edf5;
+    --cc-muted: #91a1b7;
+    --cc-accent: #38bdf8;
+    --cc-green: #34d399;
+    --cc-orange: #fbbf24;
+}
+
+/* Main application background */
+
+.stApp {
+    background:
+        radial-gradient(
+            circle at 85% 0%,
+            rgba(30, 64, 100, 0.22),
+            transparent 32%
+        ),
+        var(--cc-bg);
+    color: var(--cc-text);
+}
+
+/* Main content spacing */
+
+.block-container {
+    max-width: 1500px;
+    padding-top: 4.5rem;
+    padding-bottom: 3rem;
+}
+
+/* Sidebar */
+
+[data-testid="stSidebar"] {
+    background: #0e1929;
+    border-right: 1px solid var(--cc-border);
+}
+
+[data-testid="stSidebar"] * {
+    color: var(--cc-text);
+}
+
+/* Typography */
+
+h1, h2, h3, h4 {
+    color: var(--cc-text) !important;
+    letter-spacing: -0.025em;
+}
+
+p, label, .stCaption {
+    color: var(--cc-muted);
+}
+
+/* Header */
+
+.cc-brand {
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    color: var(--cc-accent);
+    text-transform: uppercase;
+    margin-bottom: 0.5rem;
+}
+
+.cc-title {
+    font-size: 2.15rem;
+    font-weight: 750;
+    letter-spacing: -0.045em;
+    color: #f4f7fb;
+    margin: 0;
+}
+
+.cc-subtitle {
+    color: var(--cc-muted);
+    font-size: 0.95rem;
+    margin-top: 0.45rem;
+}
+
+/* Metric cards */
+
+[data-testid="stMetric"] {
+    background: linear-gradient(
+        145deg,
+        var(--cc-surface-light),
+        var(--cc-surface)
+    );
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+    padding: 17px 18px;
+    min-height: 112px;
+}
+
+[data-testid="stMetricLabel"] {
+    color: var(--cc-muted) !important;
+    font-size: 0.82rem;
+}
+
+[data-testid="stMetricValue"] {
+    color: #f4f7fb !important;
+    font-size: 1.65rem;
+    font-weight: 700;
+}
+
+/* Tabs */
+
+.stTabs [data-baseweb="tab-list"] {
+    gap: 1.5rem;
+    border-bottom: 1px solid var(--cc-border);
+}
+
+.stTabs [data-baseweb="tab"] {
+    color: var(--cc-muted);
+    font-weight: 600;
+}
+
+.stTabs [aria-selected="true"] {
+    color: var(--cc-accent) !important;
+}
+
+/* Buttons */
+
+.stButton button {
+    border-radius: 8px;
+    border: 1px solid var(--cc-border);
+    font-weight: 600;
+    transition: all 0.2s ease;
+}
+
+.stButton button[kind="primary"] {
+    background: #087eae;
+    border-color: #087eae;
+    color: white;
+}
+
+.stButton button:hover {
+    border-color: var(--cc-accent);
+    color: var(--cc-accent);
+}
+
+/* Dataframes and charts */
+
+[data-testid="stDataFrame"],
+[data-testid="stPlotlyChart"] {
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+/* Expanders */
+
+[data-testid="stExpander"] {
+    background: var(--cc-surface);
+    border: 1px solid var(--cc-border);
+    border-radius: 10px;
+}
+
+/* Chat interface */
+
+[data-testid="stChatMessage"] {
+    border: 1px solid rgba(38, 54, 77, 0.7);
+    border-radius: 12px;
+    padding: 0.8rem;
+    margin-bottom: 0.7rem;
+}
+
+[data-testid="stChatInput"] {
+    border-color: var(--cc-border);
+}
+
+/* Dividers */
+
+hr {
+    border-color: var(--cc-border);
+}
+
+/* Status and footer */
+
+.cc-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--cc-green);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.cc-footer {
+    border-top: 1px solid var(--cc-border);
+    padding-top: 1rem;
+    margin-top: 2rem;
+    color: var(--cc-muted);
+    font-size: 0.78rem;
+}
