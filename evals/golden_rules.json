@@ -1,0 +1,211 @@
+
+{
+  "dataset_name": "ColdChain-AI Deterministic Rule Golden Dataset",
+  "dataset_version": "1.0.0",
+  "purpose": "Regression testing of deterministic rule-engine behaviour against explicitly specified rule contracts. This dataset does not measure real-world incident prediction accuracy.",
+  "rules": ["CC-001", "CC-002", "CC-003"],
+  "cases": [
+    {
+      "case_id": "CC001-01",
+      "description": "High Risk with delay probability above threshold",
+      "record": {"telemetry_id": 1001, "risk_classification": "High Risk", "delay_probability": 0.80},
+      "expected": {"CC-001": "triggered", "CC-002": "not_evaluable", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC001-02",
+      "description": "High Risk with delay probability below threshold",
+      "record": {"telemetry_id": 1002, "risk_classification": "High Risk", "delay_probability": 0.40},
+      "expected": {"CC-001": "not_triggered", "CC-002": "not_evaluable", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC001-03",
+      "description": "Delay probability exactly at threshold",
+      "record": {"telemetry_id": 1003, "risk_classification": "High Risk", "delay_probability": 0.65},
+      "expected": {"CC-001": "not_triggered", "CC-002": "not_evaluable", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC001-04",
+      "description": "Non-High Risk despite high delay probability",
+      "record": {"telemetry_id": 1004, "risk_classification": "Low Risk", "delay_probability": 0.95},
+      "expected": {"CC-001": "not_triggered", "CC-002": "not_evaluable", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC001-05",
+      "description": "Missing delay probability",
+      "record": {"telemetry_id": 1005, "risk_classification": "High Risk"},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_evaluable", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC001-06",
+      "description": "Missing risk classification",
+      "record": {"telemetry_id": 1006, "delay_probability": 0.90},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_evaluable", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC001-07",
+      "description": "False risk condition takes precedence over missing delay",
+      "record": {"telemetry_id": 1007, "risk_classification": "Low Risk"},
+      "expected": {"CC-001": "not_triggered", "CC-002": "not_evaluable", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC001-08",
+      "description": "Numeric string accepted",
+      "record": {"telemetry_id": 1008, "risk_classification": "High Risk", "delay_probability": "0.90"},
+      "expected": {"CC-001": "triggered", "CC-002": "not_evaluable", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC001-09",
+      "description": "Boolean rejected as numeric input",
+      "record": {"telemetry_id": 1009, "risk_classification": "High Risk", "delay_probability": true},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_evaluable", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC001-10",
+      "description": "Non-finite numeric input rejected",
+      "record": {"telemetry_id": 1010, "risk_classification": "High Risk", "delay_probability": "NaN"},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_evaluable", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC002-01",
+      "description": "Fresh perishables above temperature threshold",
+      "record": {"telemetry_id": 2001, "cargo_category": "fresh_perishables", "iot_temperature": 5.2},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "triggered", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC002-02",
+      "description": "Temperature exactly at threshold",
+      "record": {"telemetry_id": 2002, "cargo_category": "fresh_perishables", "iot_temperature": 4.0},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_triggered", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC002-03",
+      "description": "Temperature below threshold",
+      "record": {"telemetry_id": 2003, "cargo_category": "fresh_perishables", "iot_temperature": 2.0},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_triggered", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC002-04",
+      "description": "Missing cargo category",
+      "record": {"telemetry_id": 2004, "iot_temperature": 8.0},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_evaluable", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC002-05",
+      "description": "Missing temperature",
+      "record": {"telemetry_id": 2005, "cargo_category": "fresh_perishables"},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_evaluable", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC002-06",
+      "description": "Other cargo category despite high temperature",
+      "record": {"telemetry_id": 2006, "cargo_category": "electronics", "iot_temperature": 10.0},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_triggered", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC002-07",
+      "description": "Case-insensitive cargo category",
+      "record": {"telemetry_id": 2007, "cargo_category": "FRESH_PERISHABLES", "iot_temperature": 5.0},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "triggered", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC002-08",
+      "description": "Invalid numeric temperature",
+      "record": {"telemetry_id": 2008, "cargo_category": "fresh_perishables", "iot_temperature": "unknown"},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_evaluable", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC002-09",
+      "description": "False cargo condition takes precedence over missing temperature",
+      "record": {"telemetry_id": 2009, "cargo_category": "electronics"},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_triggered", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC003-01",
+      "description": "Long Beach with congestion above threshold",
+      "record": {"telemetry_id": 3001, "port_name": "Port of Long Beach", "port_congestion_level": 8.5},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_evaluable", "CC-003": "triggered"}
+    },
+    {
+      "case_id": "CC003-02",
+      "description": "Los Angeles with congestion above threshold",
+      "record": {"telemetry_id": 3002, "port_name": "Los Angeles", "port_congestion_level": 9.0},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_evaluable", "CC-003": "triggered"}
+    },
+    {
+      "case_id": "CC003-03",
+      "description": "Congestion exactly at threshold",
+      "record": {"telemetry_id": 3003, "port_name": "Port of Long Beach", "port_congestion_level": 7.0},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_evaluable", "CC-003": "not_triggered"}
+    },
+    {
+      "case_id": "CC003-04",
+      "description": "Unsupported port despite high congestion",
+      "record": {"telemetry_id": 3004, "port_name": "Port of Oakland", "port_congestion_level": 9.0},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_evaluable", "CC-003": "not_triggered"}
+    },
+    {
+      "case_id": "CC003-05",
+      "description": "Missing port identity",
+      "record": {"telemetry_id": 3005, "port_congestion_level": 9.0},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_evaluable", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC003-06",
+      "description": "Missing congestion level",
+      "record": {"telemetry_id": 3006, "port_name": "Port of Long Beach"},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_evaluable", "CC-003": "not_evaluable"}
+    },
+    {
+      "case_id": "CC003-07",
+      "description": "Case-insensitive supported port name",
+      "record": {"telemetry_id": 3007, "port_name": "PORT OF LOS ANGELES", "port_congestion_level": 8.0},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_evaluable", "CC-003": "triggered"}
+    },
+    {
+      "case_id": "CC003-08",
+      "description": "False port condition takes precedence over missing congestion",
+      "record": {"telemetry_id": 3008, "port_name": "Port of Oakland"},
+      "expected": {"CC-001": "not_evaluable", "CC-002": "not_evaluable", "CC-003": "not_triggered"}
+    },
+    {
+      "case_id": "COMBINED-01",
+      "description": "All three rules triggered",
+      "record": {
+        "telemetry_id": 4001,
+        "risk_classification": "High Risk",
+        "delay_probability": 0.90,
+        "cargo_category": "fresh_perishables",
+        "iot_temperature": 6.0,
+        "port_name": "Port of Long Beach",
+        "port_congestion_level": 9.0
+      },
+      "expected": {"CC-001": "triggered", "CC-002": "triggered", "CC-003": "triggered"}
+    },
+    {
+      "case_id": "COMBINED-02",
+      "description": "All rules not triggered with complete applicability data",
+      "record": {
+        "telemetry_id": 4002,
+        "risk_classification": "Low Risk",
+        "delay_probability": 0.20,
+        "cargo_category": "electronics",
+        "iot_temperature": 2.0,
+        "port_name": "Port of Oakland",
+        "port_congestion_level": 3.0
+      },
+      "expected": {"CC-001": "not_triggered", "CC-002": "not_triggered", "CC-003": "not_triggered"}
+    },
+    {
+      "case_id": "COMBINED-03",
+      "description": "Mixed outcomes and incomplete applicability data",
+      "record": {
+        "telemetry_id": 4003,
+        "risk_classification": "High Risk",
+        "delay_probability": 0.80,
+        "iot_temperature": 8.0,
+        "port_congestion_level": 9.0
+      },
+      "expected": {"CC-001": "triggered", "CC-002": "not_evaluable", "CC-003": "not_evaluable"}
+    }
+  ]
+}

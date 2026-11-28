@@ -46,6 +46,14 @@ async def load_mcp_tools() -> list[BaseTool]:
             + ", ".join(sorted(missing_tools))
         )
 
+    unexpected_tools = discovered_names - EXPECTED_MCP_TOOLS
+
+    if unexpected_tools:
+        raise RuntimeError(
+            "MCP server returned unexpected tools: "
+            + ", ".join(sorted(unexpected_tools))
+        )
+
     if unexpected_duplicates:
         raise RuntimeError(
             "MCP server returned duplicate tool names."

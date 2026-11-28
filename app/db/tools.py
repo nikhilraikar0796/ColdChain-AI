@@ -1,4 +1,7 @@
 
+import logging
+import time
+
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
@@ -7,6 +10,8 @@ from langchain_core.tools import tool
 
 from app.db.connection import get_db_connection
 
+
+logger = logging.getLogger(__name__)
 
 MAX_RESULT_LIMIT = 500
 
@@ -39,6 +44,7 @@ def _fetch_view_records(
 
     connection = None
     cursor = None
+    start_time = time.perf_counter()
 
     try:
         connection = get_db_connection()
@@ -52,13 +58,40 @@ def _fetch_view_records(
 
         rows = cursor.fetchall()
 
-        return [
+        records = [
             {
                 column_names[index]: _serialize_value(value)
                 for index, value in enumerate(row)
             }
             for row in rows
         ]
+
+        logger.info(
+            "SQL view retrieval completed",
+            extra={
+                "record_count": len(records),
+                "requested_limit": limit,
+                "duration_ms": round(
+                    (time.perf_counter() - start_time) * 1000,
+                    2,
+                ),
+            },
+        )
+
+        return records
+
+    except Exception:
+        logger.exception(
+            "SQL view retrieval failed",
+            extra={
+                "requested_limit": limit,
+                "duration_ms": round(
+                    (time.perf_counter() - start_time) * 1000,
+                    2,
+                ),
+            },
+        )
+        raise
 
     finally:
         if cursor is not None:

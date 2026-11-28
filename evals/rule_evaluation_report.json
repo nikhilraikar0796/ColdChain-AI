@@ -1,0 +1,734 @@
+{
+  "report_type": "deterministic_rule_regression",
+  "dataset_name": "ColdChain-AI Deterministic Rule Golden Dataset",
+  "dataset_version": "1.0.0",
+  "purpose": "Regression testing of deterministic rule-engine behaviour against explicitly specified rule contracts. This dataset does not measure real-world incident prediction accuracy.",
+  "generated_at": "2026-11-28T19:14:52.452927+00:00",
+  "summary": {
+    "total_cases": 30,
+    "passed_cases": 30,
+    "failed_cases": 0,
+    "case_pass_rate": 1.0,
+    "total_rule_evaluations": 90,
+    "correct_rule_evaluations": 90,
+    "incorrect_rule_evaluations": 0,
+    "overall_status_accuracy": 1.0
+  },
+  "overall_metrics": {
+    "total": 90,
+    "correct": 90,
+    "incorrect": 0,
+    "accuracy": 1.0,
+    "confusion_matrix": {
+      "not_evaluable": {
+        "not_evaluable": 65,
+        "not_triggered": 0,
+        "triggered": 0
+      },
+      "not_triggered": {
+        "not_evaluable": 0,
+        "not_triggered": 14,
+        "triggered": 0
+      },
+      "triggered": {
+        "not_evaluable": 0,
+        "not_triggered": 0,
+        "triggered": 11
+      }
+    },
+    "triggered_precision": 1.0,
+    "triggered_recall": 1.0,
+    "triggered_f1": 1.0,
+    "not_evaluable_accuracy": 1.0,
+    "evaluable_case_accuracy": 1.0
+  },
+  "per_rule_metrics": {
+    "CC-001": {
+      "total": 30,
+      "correct": 30,
+      "incorrect": 0,
+      "accuracy": 1.0,
+      "confusion_matrix": {
+        "not_evaluable": {
+          "not_evaluable": 21,
+          "not_triggered": 0,
+          "triggered": 0
+        },
+        "not_triggered": {
+          "not_evaluable": 0,
+          "not_triggered": 5,
+          "triggered": 0
+        },
+        "triggered": {
+          "not_evaluable": 0,
+          "not_triggered": 0,
+          "triggered": 4
+        }
+      },
+      "triggered_precision": 1.0,
+      "triggered_recall": 1.0,
+      "triggered_f1": 1.0,
+      "not_evaluable_accuracy": 1.0,
+      "evaluable_case_accuracy": 1.0
+    },
+    "CC-002": {
+      "total": 30,
+      "correct": 30,
+      "incorrect": 0,
+      "accuracy": 1.0,
+      "confusion_matrix": {
+        "not_evaluable": {
+          "not_evaluable": 22,
+          "not_triggered": 0,
+          "triggered": 0
+        },
+        "not_triggered": {
+          "not_evaluable": 0,
+          "not_triggered": 5,
+          "triggered": 0
+        },
+        "triggered": {
+          "not_evaluable": 0,
+          "not_triggered": 0,
+          "triggered": 3
+        }
+      },
+      "triggered_precision": 1.0,
+      "triggered_recall": 1.0,
+      "triggered_f1": 1.0,
+      "not_evaluable_accuracy": 1.0,
+      "evaluable_case_accuracy": 1.0
+    },
+    "CC-003": {
+      "total": 30,
+      "correct": 30,
+      "incorrect": 0,
+      "accuracy": 1.0,
+      "confusion_matrix": {
+        "not_evaluable": {
+          "not_evaluable": 22,
+          "not_triggered": 0,
+          "triggered": 0
+        },
+        "not_triggered": {
+          "not_evaluable": 0,
+          "not_triggered": 4,
+          "triggered": 0
+        },
+        "triggered": {
+          "not_evaluable": 0,
+          "not_triggered": 0,
+          "triggered": 4
+        }
+      },
+      "triggered_precision": 1.0,
+      "triggered_recall": 1.0,
+      "triggered_f1": 1.0,
+      "not_evaluable_accuracy": 1.0,
+      "evaluable_case_accuracy": 1.0
+    }
+  },
+  "failures": [],
+  "case_results": [
+    {
+      "case_id": "CC001-01",
+      "description": "High Risk with delay probability above threshold",
+      "record_id": 1001,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "triggered",
+          "actual": "triggered"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC001-02",
+      "description": "High Risk with delay probability below threshold",
+      "record_id": 1002,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_triggered",
+          "actual": "not_triggered"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC001-03",
+      "description": "Delay probability exactly at threshold",
+      "record_id": 1003,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_triggered",
+          "actual": "not_triggered"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC001-04",
+      "description": "Non-High Risk despite high delay probability",
+      "record_id": 1004,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_triggered",
+          "actual": "not_triggered"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC001-05",
+      "description": "Missing delay probability",
+      "record_id": 1005,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC001-06",
+      "description": "Missing risk classification",
+      "record_id": 1006,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC001-07",
+      "description": "False risk condition takes precedence over missing delay",
+      "record_id": 1007,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_triggered",
+          "actual": "not_triggered"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC001-08",
+      "description": "Numeric string accepted",
+      "record_id": 1008,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "triggered",
+          "actual": "triggered"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC001-09",
+      "description": "Boolean rejected as numeric input",
+      "record_id": 1009,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC001-10",
+      "description": "Non-finite numeric input rejected",
+      "record_id": 1010,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC002-01",
+      "description": "Fresh perishables above temperature threshold",
+      "record_id": 2001,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "triggered",
+          "actual": "triggered"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC002-02",
+      "description": "Temperature exactly at threshold",
+      "record_id": 2002,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_triggered",
+          "actual": "not_triggered"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC002-03",
+      "description": "Temperature below threshold",
+      "record_id": 2003,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_triggered",
+          "actual": "not_triggered"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC002-04",
+      "description": "Missing cargo category",
+      "record_id": 2004,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC002-05",
+      "description": "Missing temperature",
+      "record_id": 2005,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC002-06",
+      "description": "Other cargo category despite high temperature",
+      "record_id": 2006,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_triggered",
+          "actual": "not_triggered"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC002-07",
+      "description": "Case-insensitive cargo category",
+      "record_id": 2007,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "triggered",
+          "actual": "triggered"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC002-08",
+      "description": "Invalid numeric temperature",
+      "record_id": 2008,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC002-09",
+      "description": "False cargo condition takes precedence over missing temperature",
+      "record_id": 2009,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_triggered",
+          "actual": "not_triggered"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC003-01",
+      "description": "Long Beach with congestion above threshold",
+      "record_id": 3001,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "triggered",
+          "actual": "triggered"
+        }
+      }
+    },
+    {
+      "case_id": "CC003-02",
+      "description": "Los Angeles with congestion above threshold",
+      "record_id": 3002,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "triggered",
+          "actual": "triggered"
+        }
+      }
+    },
+    {
+      "case_id": "CC003-03",
+      "description": "Congestion exactly at threshold",
+      "record_id": 3003,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_triggered",
+          "actual": "not_triggered"
+        }
+      }
+    },
+    {
+      "case_id": "CC003-04",
+      "description": "Unsupported port despite high congestion",
+      "record_id": 3004,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_triggered",
+          "actual": "not_triggered"
+        }
+      }
+    },
+    {
+      "case_id": "CC003-05",
+      "description": "Missing port identity",
+      "record_id": 3005,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC003-06",
+      "description": "Missing congestion level",
+      "record_id": 3006,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    },
+    {
+      "case_id": "CC003-07",
+      "description": "Case-insensitive supported port name",
+      "record_id": 3007,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "triggered",
+          "actual": "triggered"
+        }
+      }
+    },
+    {
+      "case_id": "CC003-08",
+      "description": "False port condition takes precedence over missing congestion",
+      "record_id": 3008,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_triggered",
+          "actual": "not_triggered"
+        }
+      }
+    },
+    {
+      "case_id": "COMBINED-01",
+      "description": "All three rules triggered",
+      "record_id": 4001,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "triggered",
+          "actual": "triggered"
+        },
+        "CC-002": {
+          "expected": "triggered",
+          "actual": "triggered"
+        },
+        "CC-003": {
+          "expected": "triggered",
+          "actual": "triggered"
+        }
+      }
+    },
+    {
+      "case_id": "COMBINED-02",
+      "description": "All rules not triggered with complete applicability data",
+      "record_id": 4002,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "not_triggered",
+          "actual": "not_triggered"
+        },
+        "CC-002": {
+          "expected": "not_triggered",
+          "actual": "not_triggered"
+        },
+        "CC-003": {
+          "expected": "not_triggered",
+          "actual": "not_triggered"
+        }
+      }
+    },
+    {
+      "case_id": "COMBINED-03",
+      "description": "Mixed outcomes and incomplete applicability data",
+      "record_id": 4003,
+      "passed": true,
+      "results": {
+        "CC-001": {
+          "expected": "triggered",
+          "actual": "triggered"
+        },
+        "CC-002": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        },
+        "CC-003": {
+          "expected": "not_evaluable",
+          "actual": "not_evaluable"
+        }
+      }
+    }
+  ]
+}

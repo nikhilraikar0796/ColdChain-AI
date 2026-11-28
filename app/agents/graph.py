@@ -2,7 +2,9 @@
 """LangGraph orchestration for the ColdChain-AI agent."""
 import re
 from uuid import uuid4
-
+import logging
+import re
+import time
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.prebuilt import ToolNode
@@ -29,6 +31,7 @@ agent_graph = None
 # Initialized separately when the MCP tools are discovered.
 mcp_agent_graph = None
 
+logger = logging.getLogger(__name__)
 
 def route_after_agent(state: ColdChainAgentState) -> str:
     messages = state.get("messages", [])
@@ -44,6 +47,7 @@ def route_after_agent(state: ColdChainAgentState) -> str:
     return "validate_evidence"
 
 
+
 def evidence_validation_node(
     state: ColdChainAgentState,
 ) -> dict:
@@ -51,6 +55,8 @@ def evidence_validation_node(
     Collect and validate evidence from successful tool messages
     belonging to the current conversation turn.
     """
+
+    start_time = time.perf_counter()
 
     evidence = _collect_evidence(
         state.get("messages", []),
@@ -97,6 +103,21 @@ def evidence_validation_node(
             "Required evidence was not retrieved after recovery: "
             + ", ".join(sorted(missing))
         )
+
+    logger.info(
+        "Evidence validation completed",
+        extra={
+            "evidence_status": status,
+            "required_categories": sorted(required),
+            "validated_categories": sorted(validated),
+            "missing_categories": sorted(missing),
+            "validation_attempt": attempts,
+            "duration_ms": round(
+                (time.perf_counter() - start_time) * 1000,
+                2,
+            ),
+        },
+    )
 
     return {
         "sql_results": evidence["sql_results"],
