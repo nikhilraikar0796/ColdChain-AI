@@ -276,34 +276,14 @@ SQL_SOURCE_NAMES = {
     ),
 }
 
-def get_llm() -> ChatGroq:
-    settings = get_settings()
-
-    api_key = settings.groq_api_key.get_secret_value()
-
-    if not api_key:
-        raise ValueError("GROQ_API_KEY is not configured.")
-
-    return ChatGroq(
-        model=settings.groq_model,
-        temperature=settings.groq_temperature,
-        max_tokens=None,
-        model_kwargs={
-            "max_completion_tokens": settings.groq_max_tokens,
-        },
-        api_key=api_key,
-    )
-
-def get_agent():
-    return get_llm().bind_tools(AGENT_TOOLS)
 
 def _get_conversation_context(state: dict) -> list:
     """
     Return conversation context without historical tool messages.
 
     Historical human and AI messages preserve conversational
-    continuity. Current-turn tool messages remain available
-    for the agent's current tool workflow.
+    continuity. Current-turn messages retain tool calls and
+    tool responses for the agent workflow.
     """
 
     messages = state.get("messages", [])
@@ -326,12 +306,12 @@ def _get_conversation_context(state: dict) -> list:
     conversation_context = [
         message
         for message in historical_messages
-        if isinstance(message, (HumanMessage, AIMessage))
-        and not getattr(message, "tool_calls", None)
+        if (
+            isinstance(message, (HumanMessage, AIMessage))
+            and not getattr(message, "tool_calls", None)
+        )
     ]
 
-    # Preserve every message in the current turn because tool
-    # calls and tool responses are required for agent execution.
     conversation_context.extend(current_turn_messages)
 
     return conversation_context
@@ -339,9 +319,11 @@ def _get_conversation_context(state: dict) -> list:
 
 def _get_final_response_context(state: dict) -> list:
     """
-    Build final-answer conversation context without current-turn
-    tool transcripts, because validated evidence is supplied
-    separately by response_node.
+    Build final-response context without current-turn tool transcripts.
+
+    Historical human and AI messages preserve conversational
+    continuity. The current turn contributes only its human
+    messages because validated tool evidence is supplied separately.
     """
 
     messages = state.get("messages", [])
@@ -361,27 +343,53 @@ def _get_final_response_context(state: dict) -> list:
     historical_messages = messages[:turn_start_index]
     current_turn_messages = messages[turn_start_index:]
 
-    context = [
+    response_context = [
         message
         for message in historical_messages
-        if isinstance(message, (HumanMessage, AIMessage))
-        and not getattr(message, "tool_calls", None)
+        if (
+            isinstance(message, (HumanMessage, AIMessage))
+            and not getattr(message, "tool_calls", None)
+        )
     ]
 
-    # Keep the current user's question, but exclude current-turn
-    # assistant tool calls and tool responses. Their validated
-    # evidence is supplied separately to the final-answer LLM.
-    context.extend(
+    response_context.extend(
         message
         for message in current_turn_messages
         if isinstance(message, HumanMessage)
     )
 
-    return context
+    return response_context
 
 
-def agent_node(state: dict) -> dict:
-    llm = get_agent()
+def get_llm() -> ChatGroq:
+    settings = get_settings()
+
+    api_key = settings.groq_api_key.get_secret_value()
+
+    if not api_key:
+        raise ValueError("GROQ_API_KEY is not configured.")
+
+    return ChatGroq(
+        model=settings.groq_model,
+        temperature=settings.groq_temperature,
+        max_tokens=None,
+        model_kwargs={
+            "max_completion_tokens": settings.groq_max_tokens,
+        },
+        api_key=api_key,
+    )
+
+
+def get_agent(tools=None):
+    """Create the Groq agent with the supplied tool collection."""
+    selected_tools = AGENT_TOOLS if tools is None else tools
+    return get_llm().bind_tools(selected_tools)
+
+
+def _run_agent_node(state: dict, tools) -> dict:
+    """Execute one agent turn using the supplied tools."""
+
+    llm = get_agent(tools)
 
     conversation_context = _get_conversation_context(state)
 
@@ -393,9 +401,7 @@ def agent_node(state: dict) -> dict:
 
     if recovery_instruction:
         messages.append(
-            SystemMessage(
-                content=recovery_instruction
-            )
+            SystemMessage(content=recovery_instruction)
         )
 
     messages.extend(conversation_context)
@@ -409,32 +415,59 @@ def agent_node(state: dict) -> dict:
     return {"messages": [response]}
 
 
-def _parse_tool_content(content: Any) -> list[dict]:
-    """Convert serialized tool output into structured records."""
+def agent_node(state: dict) -> dict:
+    """Execute the existing local-tool agent."""
+    return _run_agent_node(state, AGENT_TOOLS)
 
-    if isinstance(content, list):
-        parsed = content
-    elif isinstance(content, dict):
-        parsed = [content]
-    elif isinstance(content, str):
+
+def create_agent_node(tools):
+    """
+    Create an agent node bound to a specific tool collection.
+
+    Used when constructing an MCP-enabled LangGraph.
+    """
+    if not tools:
+        raise ValueError(
+            "The agent requires at least one configured tool."
+        )
+
+    def configured_agent_node(state: dict) -> dict:
+        return _run_agent_node(state, tools)
+
+    return configured_agent_node
+
+
+def _parse_tool_content(content: Any) -> list[dict]:
+    """Convert local and MCP tool output into structured records."""
+
+    if isinstance(content, str):
         try:
             parsed = json.loads(content)
         except json.JSONDecodeError:
             return [{"raw_content": content}]
-    else:
-        return [{"raw_content": str(content)}]
 
-    if isinstance(parsed, dict):
-        return [parsed]
+        return _parse_tool_content(parsed)
 
-    if isinstance(parsed, list):
-        return [
-            item if isinstance(item, dict)
-            else {"value": item}
-            for item in parsed
-        ]
+    if isinstance(content, dict):
+        # MCP text content blocks contain serialized JSON in "text".
+        if (
+            content.get("type") == "text"
+            and isinstance(content.get("text"), str)
+        ):
+            return _parse_tool_content(content["text"])
 
-    return [{"value": parsed}]
+        return [content]
+
+    if isinstance(content, list):
+        records = []
+
+        for item in content:
+            records.extend(_parse_tool_content(item))
+
+        return records
+
+    return [{"value": content}]
+
 
 def _collect_evidence(
     messages: list,
@@ -944,7 +977,6 @@ def response_node(state: dict) -> dict:
     )
 
     answer = str(response.content)
-
     # Remove only recognized unsupported citation-marker formats.
     answer = strip_unsupported_citation_markers(answer)
 
@@ -956,7 +988,6 @@ def response_node(state: dict) -> dict:
         sql_results=evidence["sql_results"],
         sop_results=evidence["sop_results"],
     )
-
     # SOP policy assertions require current-turn SOP evidence.
     if (
         not evidence["sop_results"]

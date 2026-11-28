@@ -1,7 +1,7 @@
 
 import pytest
 from fastapi.testclient import TestClient
-
+import app.api.main as main_module
 from app.api.main import app
 import app.api.routes.chat as chat_route
 
@@ -133,3 +133,32 @@ def test_invalid_chat_requests(payload):
     )
 
     assert response.status_code == 422
+
+def test_mcp_lifespan_initializes_agent_graph(monkeypatch):
+    calls = {}
+
+    async def fake_load_mcp_tools():
+        calls["loaded"] = True
+        return ["mock-mcp-tool"]
+
+    def fake_initialize_mcp_agent_graph(tools):
+        calls["tools"] = tools
+
+    monkeypatch.setattr(
+        main_module,
+        "load_mcp_tools",
+        fake_load_mcp_tools,
+    )
+
+    monkeypatch.setattr(
+        main_module,
+        "initialize_mcp_agent_graph",
+        fake_initialize_mcp_agent_graph,
+    )
+
+    with TestClient(main_module.app) as lifespan_client:
+        response = lifespan_client.get("/health")
+
+    assert response.status_code == 200
+    assert calls["loaded"] is True
+    assert calls["tools"] == ["mock-mcp-tool"]

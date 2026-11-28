@@ -1,20 +1,33 @@
 
+"""LangGraph orchestration for the ColdChain-AI agent."""
+
 from uuid import uuid4
 
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.prebuilt import ToolNode
 
 from app.agents.state import ColdChainAgentState
 from app.agents.nodes import (
     agent_node,
+    create_agent_node,
     response_node,
-    agent_tool_node, _collect_evidence,
+    agent_tool_node,
+    _collect_evidence,
 )
+
 
 AGENT_RECURSION_LIMIT = 15
 MAX_EVIDENCE_VALIDATION_ATTEMPTS = 2
 
 agent_checkpointer = InMemorySaver()
+mcp_agent_checkpointer = InMemorySaver()
+
+# The original local graph remains available for existing tests.
+agent_graph = None
+
+# Initialized separately when the MCP tools are discovered.
+mcp_agent_graph = None
 
 
 def route_after_agent(state: ColdChainAgentState) -> str:
@@ -29,6 +42,7 @@ def route_after_agent(state: ColdChainAgentState) -> str:
         return "tools"
 
     return "validate_evidence"
+
 
 def evidence_validation_node(
     state: ColdChainAgentState,
@@ -52,7 +66,6 @@ def evidence_validation_node(
     }
 
     supported_categories = {"sql", "sop", "rules"}
-
     unsupported = required - supported_categories
 
     if unsupported:
@@ -67,7 +80,6 @@ def evidence_validation_node(
     ]
 
     missing = required - set(validated)
-
     attempts = state.get("validation_attempts", 0) + 1
 
     status = "incomplete" if missing else "complete"
@@ -170,20 +182,44 @@ def route_after_evidence_validation(
 
     return "response"
 
-def build_agent_graph(checkpointer=None):
+
+def build_agent_graph(checkpointer=None, tools=None):
+    """
+    Build a graph using either local tools or supplied MCP tools.
+    """
+
     workflow = StateGraph(ColdChainAgentState)
 
-    workflow.add_node("agent", agent_node)
-    workflow.add_node("tools", agent_tool_node)
+    if tools is None:
+        selected_agent_node = agent_node
+        selected_tool_node = agent_tool_node
+    else:
+        if not tools:
+            raise ValueError(
+                "Cannot build an agent graph without tools."
+            )
+
+        selected_agent_node = create_agent_node(tools)
+        selected_tool_node = ToolNode(
+            tools,
+            handle_tool_errors=True,
+        )
+
+    workflow.add_node("agent", selected_agent_node)
+    workflow.add_node("tools", selected_tool_node)
+
     workflow.add_node(
         "validate_evidence",
         evidence_validation_node,
     )
+
     workflow.add_node("response", response_node)
+
     workflow.add_node(
-    "recover",
-    evidence_recovery_node,
-)
+        "recover",
+        evidence_recovery_node,
+    )
+
     workflow.add_edge(START, "agent")
 
     workflow.add_conditional_edges(
@@ -205,18 +241,35 @@ def build_agent_graph(checkpointer=None):
             "response": "response",
         },
     )
+
     workflow.add_edge("recover", "agent")
     workflow.add_edge("response", END)
 
     return workflow.compile(checkpointer=checkpointer)
 
 
-def invoke_agent_graph(state, thread_id=None):
-    if thread_id is None:
-        thread_id = f"coldchain-{uuid4().hex}"
+def initialize_mcp_agent_graph(tools):
+    """
+    Initialize the MCP-enabled graph after remote tool discovery.
+    """
 
-    if not isinstance(thread_id, str) or not thread_id.strip():
-        raise ValueError("thread_id must be a non-empty string.")
+    global mcp_agent_graph
+
+    if not tools:
+        raise ValueError(
+            "MCP agent initialization requires discovered tools."
+        )
+
+    mcp_agent_graph = build_agent_graph(
+        checkpointer=mcp_agent_checkpointer,
+        tools=tools,
+    )
+
+    return mcp_agent_graph
+
+
+def _prepare_invocation_state(state, previous_messages):
+    """Prepare a clean current-turn state for graph invocation."""
 
     invocation_state = dict(state)
 
@@ -235,7 +288,9 @@ def invoke_agent_graph(state, thread_id=None):
 
         allowed_categories = {"sql", "sop", "rules"}
 
-        required_evidence = list(dict.fromkeys(provided_required))
+        required_evidence = list(
+            dict.fromkeys(provided_required)
+        )
 
         if not all(
             isinstance(category, str)
@@ -246,20 +301,8 @@ def invoke_agent_graph(state, thread_id=None):
                 "required_evidence may contain only: sql, sop, rules."
             )
 
-    config = {"configurable": {"thread_id": thread_id}}
-
-    snapshot = agent_graph.get_state(config)
-
-    previous_messages = (
-        snapshot.values.get("messages", [])
-        if snapshot.values
-        else []
-    )
-
-    turn_start_index = len(previous_messages)
-
     invocation_state.update({
-        "turn_start_index": turn_start_index,
+        "turn_start_index": len(previous_messages),
         "sql_results": [],
         "sop_context": [],
         "sop_results": [],
@@ -272,14 +315,88 @@ def invoke_agent_graph(state, thread_id=None):
         "answer": "",
         "sources": [],
         "errors": [],
-
-        # Reset final response diagnostics for this turn
         "response_validation_status": "pending",
         "response_used_fallback": False,
         "response_validation_issues": [],
     })
 
+    return invocation_state
+
+
+def invoke_agent_graph(state, thread_id=None):
+    """Invoke the existing local-tool graph synchronously."""
+
+    if thread_id is None:
+        thread_id = f"coldchain-{uuid4().hex}"
+
+    if not isinstance(thread_id, str) or not thread_id.strip():
+        raise ValueError("thread_id must be a non-empty string.")
+
+    config = {
+        "configurable": {
+            "thread_id": thread_id,
+        }
+    }
+
+    snapshot = agent_graph.get_state(config)
+
+    previous_messages = (
+        snapshot.values.get("messages", [])
+        if snapshot.values
+        else []
+    )
+
+    invocation_state = _prepare_invocation_state(
+        state,
+        previous_messages,
+    )
+
     return agent_graph.invoke(
+        invocation_state,
+        config={
+            "recursion_limit": AGENT_RECURSION_LIMIT,
+            "configurable": {
+                "thread_id": thread_id,
+            },
+        },
+    )
+
+
+async def ainvoke_agent_graph(state, thread_id=None):
+    """Invoke the MCP-enabled graph asynchronously."""
+
+    if mcp_agent_graph is None:
+        raise RuntimeError(
+            "MCP agent graph has not been initialized. "
+            "Check MCP server connectivity and application startup."
+        )
+
+    if thread_id is None:
+        thread_id = f"coldchain-{uuid4().hex}"
+
+    if not isinstance(thread_id, str) or not thread_id.strip():
+        raise ValueError("thread_id must be a non-empty string.")
+
+    config = {
+        "configurable": {
+            "thread_id": thread_id,
+        }
+    }
+
+    snapshot = await mcp_agent_graph.aget_state(config)
+
+    previous_messages = (
+        snapshot.values.get("messages", [])
+        if snapshot.values
+        else []
+    )
+
+    invocation_state = _prepare_invocation_state(
+        state,
+        previous_messages,
+    )
+
+    return await mcp_agent_graph.ainvoke(
         invocation_state,
         config={
             "recursion_limit": AGENT_RECURSION_LIMIT,
@@ -347,7 +464,6 @@ def infer_required_evidence(
         "escalation procedure",
     )
 
-
     rule_indicators = (
         "evaluate_cold_chain_rules",
         "deterministic rule",
@@ -367,7 +483,6 @@ def infer_required_evidence(
         "cold-chain rules",
     )
 
-
     if any(indicator in text for indicator in sql_indicators):
         required.add("sql")
 
@@ -384,6 +499,7 @@ def infer_required_evidence(
     ]
 
 
+# Preserve the original local graph for regression tests.
 agent_graph = build_agent_graph(
     checkpointer=agent_checkpointer
 )

@@ -1,11 +1,12 @@
 
+import inspect
 import logging
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
 from langchain_core.messages import HumanMessage
 
-from app.agents.graph import invoke_agent_graph
+from app.agents.graph import ainvoke_agent_graph
 from app.schemas.chat import ChatRequest, ChatResponse
 
 
@@ -13,10 +14,13 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1", tags=["Chat"])
 
+# Keep this alias for compatibility with existing API tests.
+invoke_agent_graph = ainvoke_agent_graph
+
 
 @router.post("/chat", response_model=ChatResponse)
-def chat(request: ChatRequest) -> ChatResponse:
-    """Submit a question to the ColdChain-AI LangGraph agent."""
+async def chat(request: ChatRequest) -> ChatResponse:
+    """Submit a question to the ColdChain-AI MCP-backed LangGraph agent."""
 
     conversation_id = (
         request.conversation_id
@@ -51,6 +55,9 @@ def chat(request: ChatRequest) -> ChatResponse:
             initial_state,
             thread_id=conversation_id,
         )
+
+        if inspect.isawaitable(result):
+            result = await result
 
         return ChatResponse(
             conversation_id=conversation_id,

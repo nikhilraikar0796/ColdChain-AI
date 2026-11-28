@@ -333,20 +333,22 @@ def _rule_status_is_present(
 ) -> bool:
     """Check the expected status only within its own rule entry.
 
-    Normalize Unicode dash variants so rule IDs remain detectable
-    regardless of typographic hyphen characters returned by an LLM.
+    Normalize Unicode dashes and whitespace so typographic
+    formatting returned by an LLM does not cause false failures.
     """
 
     dash_translation = str.maketrans({
-        "\u2010": "-",  # hyphen
-        "\u2011": "-",  # non-breaking hyphen
-        "\u2012": "-",  # figure dash
-        "\u2013": "-",  # en dash
-        "\u2014": "-",  # em dash
-        "\u2212": "-",  # minus sign
+        "\u2010": "-",
+        "\u2011": "-",
+        "\u2012": "-",
+        "\u2013": "-",
+        "\u2014": "-",
+        "\u2212": "-",
     })
 
     normalized_answer = answer.translate(dash_translation)
+    normalized_answer = re.sub(r"\s+", " ", normalized_answer)
+
     normalized_rule_id = rule_id.translate(dash_translation)
 
     rule_pattern = r"\b[A-Z][A-Z0-9]*-\d+\b"
@@ -364,9 +366,16 @@ def _rule_status_is_present(
     if not target_matches:
         return False
 
+    # Accept either the canonical underscore or whitespace
+    # between status components, e.g. not_evaluable/not evaluable.
+    status_pattern = re.escape(status).replace(
+        "_",
+        r"[\s_]+",
+    )
+
     expected_status = re.compile(
         r"(?<![A-Za-z0-9_])"
-        + re.escape(status)
+        + status_pattern
         + r"(?![A-Za-z0-9_])",
         flags=re.IGNORECASE,
     )
