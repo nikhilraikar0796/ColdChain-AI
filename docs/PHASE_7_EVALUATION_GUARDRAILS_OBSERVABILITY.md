@@ -248,7 +248,9 @@ python -m pytest tests -q
 
 Latest verified result:
 
-**67 passed, 4 warnings.**
+**67 passed, 4 warnings (historical Phase 7 milestone run).**
+
+The current project-wide regression suite was subsequently expanded. Its latest verified result is **84 passed, 0 failed, 4 warnings**.
 
 New Phase 7 test modules:
 
@@ -332,7 +334,7 @@ The current deterministic evaluation is a regression framework, not a substitute
 | Agent execution observability | Implemented |
 | Evidence validation observability | Implemented |
 | SQL retrieval observability | Implemented |
-| Automated regression suite | 67 tests passing |
+| Automated regression suite at Phase 7 completion | 67 tests passing (historical) |
 | LLM-as-a-judge evaluation | Not implemented |
 | Full distributed tracing | Not implemented |
 | Centralized monitoring platform | Not implemented |

@@ -53,3 +53,9 @@ data/processed/triggered_alerts.csv
 
 # Generated SOP vector store
 data/vector_store/
+
+# Local MLflow experiment tracking data
+mlruns/
+mlartifacts/
+mlflow.db
+mlflow.db-*

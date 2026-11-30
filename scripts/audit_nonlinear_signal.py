@@ -1,14 +1,32 @@
 
+"""Diagnostic predictive feasibility audit with local MLflow tracking.
+
+The original modelling methodology and calculations are preserved.
+No raw dataset or trained model is uploaded or logged.
+"""
+
+import hashlib
+import json
+import platform
+import sys
+import tempfile
 from pathlib import Path
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
+
+import mlflow
 import numpy as np
 import pandas as pd
+import sklearn
 
 from sklearn.ensemble import ExtraTreesRegressor
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.pipeline import Pipeline
+
+from app.mlops.tracking import configure_mlflow
 
 
 # --------------------------------------------------
@@ -19,6 +37,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 DATA_PATH = PROJECT_ROOT / "data" / "processed" / "cleaned_supply_chain_data.csv"
 REPORT_PATH = PROJECT_ROOT / "data" / "processed" / "nonlinear_model_signal_audit.txt"
+
+EXPERIMENT_NAME = "coldchain-predictive-feasibility"
+RUN_NAME = "predictive-feasibility-comparison"
 
 TARGET = "delivery_time_deviation"
 
@@ -45,6 +66,14 @@ FEATURES = [
 
 TRAIN_RATIO = 0.80
 RANDOM_STATE = 42
+
+EXTRA_TREES_PARAMS = {
+    "n_estimators": 300,
+    "min_samples_leaf": 5,
+    "max_features": 1.0,
+    "random_state": RANDOM_STATE,
+    "n_jobs": -1,
+}
 
 
 # --------------------------------------------------
@@ -74,7 +103,9 @@ def load_data():
     )
 
     if df["timestamp"].isna().any():
-        raise ValueError("Invalid timestamps found. Resolve them before modelling.")
+        raise ValueError(
+            "Invalid timestamps found. Resolve them before modelling."
+        )
 
     df = df.sort_values("timestamp").reset_index(drop=True)
 
@@ -109,7 +140,7 @@ def split_data(df):
 
 
 # --------------------------------------------------
-# 4. Evaluation helper
+# 4. Evaluation and fingerprint helpers
 # --------------------------------------------------
 
 def evaluate_model(name, y_true, predictions):
@@ -125,8 +156,182 @@ def evaluate_model(name, y_true, predictions):
     }
 
 
+def calculate_dataset_sha256(path):
+    """Calculate a dataset fingerprint without logging its contents."""
+
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
 # --------------------------------------------------
-# 5. Main experiment
+# 5. MLflow logging
+# --------------------------------------------------
+
+def log_experiment(
+    df,
+    train_df,
+    test_df,
+    results_df,
+    importance_df,
+    mae_improvement,
+    rmse_improvement,
+    dataset_sha256,
+):
+    """Log experiment metadata, metrics and reports to local MLflow."""
+
+    configure_mlflow(EXPERIMENT_NAME)
+
+    baseline_result = results_df.iloc[0]
+    linear_result = results_df.iloc[1]
+    extra_trees_result = results_df.iloc[2]
+
+    metrics = {}
+
+    for prefix, result in [
+        ("mean_baseline", baseline_result),
+        ("linear_regression", linear_result),
+        ("extra_trees_regression", extra_trees_result),
+    ]:
+        metrics[f"{prefix}_mae"] = float(result["mae"])
+        metrics[f"{prefix}_rmse"] = float(result["rmse"])
+        metrics[f"{prefix}_r2"] = float(result["r2"])
+
+    metrics["extra_trees_mae_improvement_pct"] = float(mae_improvement)
+    metrics["extra_trees_rmse_improvement_pct"] = float(rmse_improvement)
+
+    params = {
+        "target": TARGET,
+        "dataset_name": DATA_PATH.name,
+        "dataset_sha256": dataset_sha256,
+        "train_ratio": TRAIN_RATIO,
+        "test_ratio": 1.0 - TRAIN_RATIO,
+        "random_state": RANDOM_STATE,
+        "total_rows": len(df),
+        "training_rows": len(train_df),
+        "testing_rows": len(test_df),
+        "feature_count": len(FEATURES),
+        "extra_trees_n_estimators": EXTRA_TREES_PARAMS["n_estimators"],
+        "extra_trees_min_samples_leaf": EXTRA_TREES_PARAMS["min_samples_leaf"],
+        "extra_trees_max_features": EXTRA_TREES_PARAMS["max_features"],
+        "python_version": platform.python_version(),
+        "mlflow_version": mlflow.__version__,
+        "numpy_version": np.__version__,
+        "pandas_version": pd.__version__,
+        "scikit_learn_version": sklearn.__version__,
+        "training_period_start": str(train_df["timestamp"].min()),
+        "training_period_end": str(train_df["timestamp"].max()),
+        "testing_period_start": str(test_df["timestamp"].min()),
+        "testing_period_end": str(test_df["timestamp"].max()),
+    }
+
+    metadata = {
+        "experiment_name": EXPERIMENT_NAME,
+        "run_name": RUN_NAME,
+        "purpose": "Diagnostic predictive feasibility audit",
+        "dataset": {
+            "filename": DATA_PATH.name,
+            "sha256": dataset_sha256,
+            "total_rows": len(df),
+        },
+        "target": TARGET,
+        "features": FEATURES,
+        "split": {
+            "method": "chronological",
+            "train_ratio": TRAIN_RATIO,
+            "test_ratio": 1.0 - TRAIN_RATIO,
+            "training_rows": len(train_df),
+            "testing_rows": len(test_df),
+            "training_period": [
+                str(train_df["timestamp"].min()),
+                str(train_df["timestamp"].max()),
+            ],
+            "testing_period": [
+                str(test_df["timestamp"].min()),
+                str(test_df["timestamp"].max()),
+            ],
+        },
+        "models": {
+            "mean_baseline": "Mean of training target",
+            "linear_regression": "Median imputation followed by LinearRegression",
+            "extra_trees_regression": {
+                "estimator": "ExtraTreesRegressor",
+                "parameters": EXTRA_TREES_PARAMS,
+            },
+        },
+        "metrics": metrics,
+        "caveats": [
+            "This is a diagnostic experiment, not a production model.",
+            "No hyperparameter tuning was performed.",
+            "Feature importance does not establish causation.",
+            "Dataset provenance and target-generation methodology remain unverified.",
+            "The raw dataset and trained models are not logged as artifacts.",
+        ],
+    }
+
+    with mlflow.start_run(run_name=RUN_NAME) as run:
+        mlflow.set_tags({
+            "project": "ColdChain-AI",
+            "experiment_type": "predictive_feasibility",
+            "purpose": "diagnostic_only",
+            "production_model": "false",
+        })
+
+        mlflow.log_params(params)
+        mlflow.log_metrics(metrics)
+
+        # Temporary files are used for supporting artifacts.
+        # They are removed locally after MLflow has logged them.
+        with tempfile.TemporaryDirectory() as temp_directory:
+            temp_path = Path(temp_directory)
+
+            comparison_path = temp_path / "model_comparison.csv"
+            importance_path = temp_path / "feature_importance.csv"
+            features_path = temp_path / "features.json"
+            metadata_path = temp_path / "experiment_metadata.json"
+
+            results_df.to_csv(comparison_path, index=False)
+            importance_df.to_csv(importance_path, index=False)
+
+            features_path.write_text(
+                json.dumps(FEATURES, indent=2),
+                encoding="utf-8",
+            )
+
+            metadata_path.write_text(
+                json.dumps(metadata, indent=2, default=str),
+                encoding="utf-8",
+            )
+
+            mlflow.log_artifact(
+                str(REPORT_PATH),
+                artifact_path="reports",
+            )
+            mlflow.log_artifact(
+                str(comparison_path),
+                artifact_path="reports",
+            )
+            mlflow.log_artifact(
+                str(importance_path),
+                artifact_path="reports",
+            )
+            mlflow.log_artifact(
+                str(features_path),
+                artifact_path="metadata",
+            )
+            mlflow.log_artifact(
+                str(metadata_path),
+                artifact_path="metadata",
+            )
+
+        print("\n========== MLFLOW TRACKING ==========\n")
+        print(f"Experiment : {EXPERIMENT_NAME}")
+        print(f"Run name   : {RUN_NAME}")
+        print(f"Run ID     : {run.info.run_id}")
+        print("Metrics, parameters and local artifacts logged successfully.")
+
+
+# --------------------------------------------------
+# 6. Main experiment
 # --------------------------------------------------
 
 def main():
@@ -150,14 +355,16 @@ def main():
     print(f"Target        : {TARGET}")
 
     print("\nChronological split:")
-    print(f"Train: {train_df['timestamp'].min()} to "
-          f"{train_df['timestamp'].max()}")
-    print(f"Test : {test_df['timestamp'].min()} to "
-          f"{test_df['timestamp'].max()}")
+    print(
+        f"Train: {train_df['timestamp'].min()} to "
+        f"{train_df['timestamp'].max()}"
+    )
+    print(
+        f"Test : {test_df['timestamp'].min()} to "
+        f"{test_df['timestamp'].max()}"
+    )
 
-    # ----------------------------------------------
     # Model 1: Mean prediction baseline
-    # ----------------------------------------------
 
     baseline_predictions = np.full(
         shape=len(y_test),
@@ -170,9 +377,7 @@ def main():
         baseline_predictions
     )
 
-    # ----------------------------------------------
     # Model 2: Linear regression
-    # ----------------------------------------------
 
     linear_model = Pipeline([
         ("imputer", SimpleImputer(strategy="median")),
@@ -188,21 +393,13 @@ def main():
         linear_predictions
     )
 
-    # ----------------------------------------------
     # Model 3: Extra Trees regression
-    # ----------------------------------------------
 
     extra_trees_model = Pipeline([
         ("imputer", SimpleImputer(strategy="median")),
         (
             "model",
-            ExtraTreesRegressor(
-                n_estimators=300,
-                min_samples_leaf=5,
-                max_features=1.0,
-                random_state=RANDOM_STATE,
-                n_jobs=-1,
-            ),
+            ExtraTreesRegressor(**EXTRA_TREES_PARAMS),
         ),
     ])
 
@@ -215,9 +412,7 @@ def main():
         extra_trees_predictions
     )
 
-    # ----------------------------------------------
     # Results
-    # ----------------------------------------------
 
     results = [
         baseline_result,
@@ -256,9 +451,7 @@ def main():
     print(f"MAE improvement : {mae_improvement:.4f}%")
     print(f"RMSE improvement: {rmse_improvement:.4f}%")
 
-    # ----------------------------------------------
     # Feature importance (exploratory)
-    # ----------------------------------------------
 
     fitted_model = extra_trees_model.named_steps["model"]
 
@@ -278,9 +471,7 @@ def main():
         )
     )
 
-    # ----------------------------------------------
-    # Save report
-    # ----------------------------------------------
+    # Save the existing audit report
 
     report_lines = [
         "NONLINEAR MODEL SIGNAL AUDIT",
@@ -327,6 +518,31 @@ def main():
     )
 
     print(f"\nReport saved to:\n{REPORT_PATH}")
+
+    # Fingerprint and log the completed experiment.
+
+        # Tracking is deliberately isolated from predictive audit completion.
+    try:
+        dataset_sha256 = calculate_dataset_sha256(DATA_PATH)
+
+        log_experiment(
+            df=df,
+            train_df=train_df,
+            test_df=test_df,
+            results_df=results_df,
+            importance_df=importance_df,
+            mae_improvement=mae_improvement,
+            rmse_improvement=rmse_improvement,
+            dataset_sha256=dataset_sha256,
+        )
+
+    except Exception as tracking_error:
+        print(
+            "\nWARNING: Predictive audit completed, but MLflow logging failed: "
+            f"{tracking_error}",
+            file=sys.stderr,
+        )
+
     print("\n========== AUDIT COMPLETED ==========\n")
 
 

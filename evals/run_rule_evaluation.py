@@ -1,23 +1,34 @@
 
-"""Run the deterministic ColdChain-AI golden rule benchmark."""
+"""Run the deterministic ColdChain-AI golden rule benchmark with MLflow tracking."""
 
 import argparse
+import hashlib
 import json
+import platform
+import re
 import sys
-from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+import mlflow
+import numpy
+import pandas
+import sklearn
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from app.mlops.tracking import configure_mlflow
 from app.rules.engine import ColdChainRuleEngine
 from app.rules.models import RuleStatus
 
 
 VALID_STATUSES = {status.value for status in RuleStatus}
+
+EXPERIMENT_NAME = "coldchain-rule-engine-regression"
+RUN_NAME = "golden-rule-regression"
 
 
 def load_dataset(path: Path) -> dict[str, Any]:
@@ -172,7 +183,7 @@ def calculate_metrics(
 
 
 def run_evaluation(dataset: dict[str, Any]) -> dict[str, Any]:
-    """Evaluate every golden case against the production rule engine."""
+    """Evaluate every golden case against the deterministic rule engine."""
 
     engine = ColdChainRuleEngine()
 
@@ -270,6 +281,130 @@ def run_evaluation(dataset: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def log_mlflow_experiment(
+    dataset: dict[str, Any],
+    report: dict[str, Any],
+    dataset_path: Path,
+) -> str:
+    """Log benchmark parameters, metrics and reports to local MLflow."""
+
+    experiment_id = configure_mlflow(EXPERIMENT_NAME)
+
+    dataset_hash = hashlib.sha256(dataset_path.read_bytes()).hexdigest()
+
+    summary = report["summary"]
+    overall = report["overall_metrics"]
+
+    params = {
+        "dataset_name": dataset["dataset_name"],
+        "dataset_version": str(dataset["dataset_version"]),
+        "dataset_sha256": dataset_hash,
+        "report_type": report["report_type"],
+        "case_count": summary["total_cases"],
+        "rule_count": len(dataset["rules"]),
+        "rule_ids": ",".join(dataset["rules"]),
+        "purpose": dataset["purpose"],
+    }
+
+    metrics = {
+        "case_pass_rate": summary["case_pass_rate"],
+        "overall_status_accuracy": summary["overall_status_accuracy"],
+        "total_cases": summary["total_cases"],
+        "passed_cases": summary["passed_cases"],
+        "failed_cases": summary["failed_cases"],
+        "total_rule_evaluations": summary["total_rule_evaluations"],
+        "correct_rule_evaluations": summary["correct_rule_evaluations"],
+        "incorrect_rule_evaluations": summary["incorrect_rule_evaluations"],
+        "triggered_precision": overall["triggered_precision"],
+        "triggered_recall": overall["triggered_recall"],
+        "triggered_f1": overall["triggered_f1"],
+    }
+
+    optional_metrics = {
+        "not_evaluable_accuracy": overall["not_evaluable_accuracy"],
+        "evaluable_case_accuracy": overall["evaluable_case_accuracy"],
+    }
+
+    for name, value in optional_metrics.items():
+        if value is not None:
+            metrics[name] = value
+
+    for rule_id, rule_metrics in report["per_rule_metrics"].items():
+        safe_rule_id = re.sub(r"[^a-zA-Z0-9_]", "_", rule_id)
+
+        metrics[f"rule_{safe_rule_id}_accuracy"] = rule_metrics["accuracy"]
+        metrics[f"rule_{safe_rule_id}_triggered_precision"] = (
+            rule_metrics["triggered_precision"]
+        )
+        metrics[f"rule_{safe_rule_id}_triggered_recall"] = (
+            rule_metrics["triggered_recall"]
+        )
+        metrics[f"rule_{safe_rule_id}_triggered_f1"] = (
+            rule_metrics["triggered_f1"]
+        )
+
+        if rule_metrics["not_evaluable_accuracy"] is not None:
+            metrics[f"rule_{safe_rule_id}_not_evaluable_accuracy"] = (
+                rule_metrics["not_evaluable_accuracy"]
+            )
+
+        if rule_metrics["evaluable_case_accuracy"] is not None:
+            metrics[f"rule_{safe_rule_id}_evaluable_case_accuracy"] = (
+                rule_metrics["evaluable_case_accuracy"]
+            )
+
+    metadata = {
+        "experiment_name": EXPERIMENT_NAME,
+        "run_name": RUN_NAME,
+        "report_type": report["report_type"],
+        "dataset_name": dataset["dataset_name"],
+        "dataset_version": dataset["dataset_version"],
+        "dataset_sha256": dataset_hash,
+        "dataset_filename": dataset_path.name,
+        "case_count": summary["total_cases"],
+        "rule_count": len(dataset["rules"]),
+        "rule_ids": dataset["rules"],
+        "python_version": platform.python_version(),
+        "mlflow_version": mlflow.__version__,
+        "numpy_version": numpy.__version__,
+        "pandas_version": pandas.__version__,
+        "scikit_learn_version": sklearn.__version__,
+        "tracking_storage": "Local SQLite and filesystem",
+        "raw_dataset_uploaded": False,
+        "purpose": (
+            "Deterministic rule-engine regression testing. "
+            "Not real-world incident prediction accuracy."
+        ),
+    }
+
+    with mlflow.start_run(
+        experiment_id=experiment_id,
+        run_name=RUN_NAME,
+    ) as run:
+        mlflow.set_tags({
+            "project": "ColdChain-AI",
+            "experiment_type": "deterministic_rule_regression",
+            "purpose": "rule_engine_validation",
+            "production_model": "false",
+            "evaluation_type": "golden_dataset",
+        })
+
+        mlflow.log_params(params)
+        mlflow.log_metrics(metrics)
+
+        mlflow.log_dict(
+            report,
+            "reports/rule_evaluation_report.json",
+        )
+
+        mlflow.log_dict(
+            metadata,
+            "metadata/benchmark_metadata.json",
+        )
+
+        return run.info.run_id
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="ColdChain-AI deterministic rule evaluation."
@@ -329,11 +464,30 @@ def main() -> int:
             print("\nFAILED CASES")
             for failure in report["failures"]:
                 print(f"- {failure['case_id']}: {failure['description']}")
+        else:
+            print("\nAll golden cases passed.")
 
-            return 1
+        # Tracking is deliberately isolated from benchmark pass/fail.
+        try:
+            run_id = log_mlflow_experiment(
+                dataset=dataset,
+                report=report,
+                dataset_path=args.dataset,
+            )
+            print("\nMLFLOW TRACKING")
+            print(f"Experiment: {EXPERIMENT_NAME}")
+            print(f"Run name: {RUN_NAME}")
+            print(f"Run ID: {run_id}")
+            print("Metrics and local artifacts logged successfully.")
 
-        print("\nAll golden cases passed.")
-        return 0
+        except Exception as tracking_error:
+            print(
+                "\nWARNING: Benchmark completed, but MLflow logging failed: "
+                f"{tracking_error}",
+                file=sys.stderr,
+            )
+
+        return 1 if report["failures"] else 0
 
     except (OSError, json.JSONDecodeError, ValueError) as exc:
         print(f"Evaluation failed: {exc}", file=sys.stderr)

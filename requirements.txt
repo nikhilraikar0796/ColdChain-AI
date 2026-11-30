@@ -1,11 +1,12 @@
 # ColdChain-AI
 # Python 3.12.x
-# Phase 0: Project foundation and data engineering
 
 # Data processing
 numpy==2.3.5
 pandas==3.0.5
 openpyxl==3.1.5
+scipy==1.18.1
+scikit-learn==1.7.2
 
 # SQL Server connectivity
 pyodbc==5.5.0
@@ -13,17 +14,24 @@ SQLAlchemy==2.0.52
 
 # Environment and configuration
 python-dotenv==1.2.3
+pydantic==2.14.3
 pydantic-settings==2.15.0
-scipy==1.18.1
-scikit-learn==1.7.2
 
 # LLM and Agent Framework
-langgraph==1.2.20
+langchain==1.5.2
+langchain-core==1.8.3
 langchain-groq==1.2.0
+langgraph==1.2.20
+groq==1.7.0
+
+# MCP Server
+fastmcp==4.2.6
 
 # Local Embeddings and Vector Search
 sentence-transformers==5.2.2
 faiss-cpu==1.13.2
+langchain-text-splitters==1.1.0
+
 # FastAPI Backend
 fastapi==0.165.0
 uvicorn[standard]==0.54.0
@@ -31,3 +39,7 @@ uvicorn[standard]==0.54.0
 # Streamlit Frontend
 streamlit==1.67.0
 plotly==7.2.0
+requests==2.34.2
+
+# Experiment tracking and MLOps
+mlflow==3.18.0
