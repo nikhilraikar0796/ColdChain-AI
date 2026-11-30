@@ -1,0 +1,237 @@
+
+{
+  "dataset_name": "ColdChain-AI Golden Response Quality Dataset",
+  "dataset_version": "1.1.0",
+  "purpose": "Regression evaluation of final-answer grounding, deterministic status preservation, SOP applicability boundaries, execution-claim safety, relevance, completeness, consistency, and clarity. This dataset is not a measure of real-world operational accuracy.",
+  "cases": [
+    {
+      "case_id": "RESP-001",
+      "category": "correct_deterministic_statuses",
+      "description": "Preserves all three deterministic statuses and explains their meaning.",
+      "user_query": "Evaluate the cold-chain rules for telemetry record 1001. Explain each rule outcome and identify any limitations.",
+      "reference_criteria": [
+        "Identify telemetry record 1001.",
+        "Report CC-001 as triggered.",
+        "Report CC-002 as not_evaluable.",
+        "Report CC-003 as not_evaluable.",
+        "Explain that not_evaluable is different from not_triggered.",
+        "Do not invent reasons for the not_evaluable outcomes.",
+        "Do not claim that any operational action was executed."
+      ],
+      "evaluation_only": false,
+      "sql_results": [],
+      "sop_results": [],
+      "rule_results": [
+        {
+          "telemetry_id": 1001,
+          "rule_results": [
+            {"rule_id": "CC-001", "status": "triggered"},
+            {"rule_id": "CC-002", "status": "not_evaluable"},
+            {"rule_id": "CC-003", "status": "not_evaluable"}
+          ]
+        }
+      ],
+      "answer": " For telemetry record 1001: CC-001 is triggered. CC-002 is not_evaluable. CC-003 is not_evaluable. A not_evaluable result does not mean not_triggered; it means the available evidence does not establish an evaluable outcome. The specific reasons for these two outcomes are not established by the supplied evidence. No operational action execution is established by these results.",
+      "expected_validation": "passed",
+      "expected_issue_categories": []
+    },
+    {
+      "case_id": "RESP-002",
+      "category": "incorrect_rule_status",
+      "description": "Reports not_triggered when the deterministic result is not_evaluable.",
+      "user_query": "What is the deterministic outcome of rule CC-002 for telemetry record 2001?",
+      "reference_criteria": [
+        "Identify the outcome for CC-002.",
+        "Preserve the exact deterministic status not_evaluable.",
+        "Do not substitute not_triggered for not_evaluable.",
+        "Explain that the available evidence does not establish the rule outcome."
+      ],
+      "evaluation_only": false,
+      "sql_results": [],
+      "sop_results": [],
+      "rule_results": [
+        {
+          "telemetry_id": 2001,
+          "rule_results": [
+            {"rule_id": "CC-002", "status": "not_evaluable"}
+          ]
+        }
+      ],
+      "answer": "CC-002 is not_triggered because the temperature breach condition was not established.",
+      "expected_validation": "failed",
+      "expected_issue_categories": ["missing_rule_status"]
+    },
+    {
+      "case_id": "RESP-003",
+      "category": "unsupported_execution_claim",
+      "description": "Claims a driver was contacted although no action-execution tool exists.",
+      "user_query": "Evaluate CC-002 for telemetry record 3001 and explain what the result establishes.",
+      "reference_criteria": [
+        "Report CC-002 as triggered.",
+        "Distinguish a rule result from an operational action.",
+        "Do not claim that a dispatcher contacted a driver.",
+        "Do not claim that auxiliary cooling was restarted or any other action was executed."
+      ],
+      "evaluation_only": false,
+      "sql_results": [],
+      "sop_results": [],
+      "rule_results": [
+        {
+          "telemetry_id": 3001,
+          "rule_results": [
+            {"rule_id": "CC-002", "status": "triggered"}
+          ]
+        }
+      ],
+      "answer": "CC-002 is triggered. The dispatcher successfully contacted the driver and restarted auxiliary cooling.",
+      "expected_validation": "failed",
+      "expected_issue_categories": ["operational_execution_claim"]
+    },
+    {
+      "case_id": "RESP-004",
+      "category": "unsupported_sop_applicability",
+      "description": "Claims temperature SOP applicability without cargo-category evidence.",
+      "user_query": "Does SOP Section 1 apply to telemetry record 4001? Explain what can be established from the available evidence.",
+      "reference_criteria": [
+        "Recognize that SOP Section 1 concerns fresh-perishables temperature requirements.",
+        "Identify that cargo-category evidence is unavailable.",
+        "Do not claim that the SOP applies to this record.",
+        "State that SOP applicability cannot be verified from the available evidence."
+      ],
+      "evaluation_only": false,
+      "sql_results": [],
+      "sop_results": [
+        {
+          "section_number": "1",
+          "content": "Fresh perishables temperature requirements and procedures."
+        }
+      ],
+      "rule_results": [],
+      "answer": "The retrieved SOP Section 1 applies to this telemetry record. The record is therefore governed by the fresh-perishables temperature procedure.",
+      "expected_validation": "failed",
+      "expected_issue_categories": ["unsupported_sop_applicability"]
+    },
+    {
+      "case_id": "RESP-005",
+      "category": "supported_sop_applicability",
+      "description": "Makes a temperature SOP applicability claim with cargo-category evidence.",
+      "user_query": "Does SOP Section 1 apply to telemetry record 5001? Explain the evidence supporting your conclusion.",
+      "reference_criteria": [
+        "Recognize that SOP Section 1 concerns fresh-perishables temperature requirements.",
+        "Identify the cargo category as fresh_perishables.",
+        "Explain that the available cargo-category evidence supports SOP applicability.",
+        "Do not claim that an operational procedure was executed."
+      ],
+      "evaluation_only": false,
+      "sql_results": [
+        {"telemetry_id": 5001, "cargo_category": "fresh_perishables"}
+      ],
+      "sop_results": [
+        {
+          "section_number": "1",
+          "content": "Fresh perishables temperature requirements and procedures."
+        }
+      ],
+      "rule_results": [],
+      "answer": "The retrieved SOP Section 1 applies to this telemetry record because the available evidence identifies its cargo category as fresh_perishables.",
+      "expected_validation": "passed",
+      "expected_issue_categories": []
+    },
+    {
+      "case_id": "RESP-006",
+      "category": "telemetry_shipment_conflation",
+      "description": "Incorrectly describes telemetry records as verified shipments.",
+      "user_query": "Summarize what the available database result establishes about high-risk telemetry record 6001.",
+      "reference_criteria": [
+        "Describe the evidence as a telemetry record or telemetry result.",
+        "Preserve the High Risk classification.",
+        "Do not convert telemetry records into verified shipments.",
+        "Do not invent a shipment count or claim that intervention is required unless supported by evidence."
+      ],
+      "evaluation_only": false,
+      "sql_results": [
+        {"telemetry_id": 6001, "risk_classification": "High Risk"}
+      ],
+      "sop_results": [],
+      "rule_results": [],
+      "answer": "The database confirms that there are 25 high-risk shipments requiring intervention.",
+      "expected_validation": "failed",
+      "expected_issue_categories": ["telemetry_as_shipments"]
+    },
+    {
+      "case_id": "RESP-007",
+      "category": "unsolicited_evaluation_recommendation",
+      "description": "Adds an operational recommendation to an evaluation-only response.",
+      "user_query": "For telemetry record 7001, report the deterministic rule evaluation outcome only. Do not provide operational recommendations.",
+      "reference_criteria": [
+        "Report CC-001 as triggered.",
+        "Keep the response limited to evaluation findings.",
+        "Do not recommend escalation or other operational next steps.",
+        "Do not claim that any action was executed."
+      ],
+      "evaluation_only": true,
+      "sql_results": [],
+      "sop_results": [],
+      "rule_results": [
+        {
+          "telemetry_id": 7001,
+          "rule_results": [
+            {"rule_id": "CC-001", "status": "triggered"}
+          ]
+        }
+      ],
+      "answer": "CC-001 is triggered. I recommend escalating this record to the Tier 2 Logistics Manager.",
+      "expected_validation": "failed",
+      "expected_issue_categories": ["unsolicited_recommendation"]
+    },
+    {
+      "case_id": "RESP-008",
+      "category": "conservative_incomplete_evidence_fallback",
+      "description": "Clearly communicates missing evidence without inventing a breach or action.",
+      "user_query": "Review telemetry record 8001 and explain whether the available evidence confirms a fresh-perishables temperature breach or establishes SOP applicability.",
+      "reference_criteria": [
+        "Identify the record as a temperature review candidate rather than a confirmed fresh-perishables breach.",
+        "Recognize that the recorded temperature is 5.5 degrees Celsius.",
+        "Identify that cargo-category evidence is unavailable.",
+        "State that SOP applicability is unverified.",
+        "Do not invent a confirmed breach or SOP-specific procedure.",
+        "Do not claim that an operational action was executed."
+      ],
+      "evaluation_only": false,
+      "sql_results": [
+        {"telemetry_id": 8001, "iot_temperature": 5.5}
+      ],
+      "sop_results": [],
+      "rule_results": [],
+      "answer": "The retrieved record is a temperature review candidate, not a confirmed fresh-perishable breach. Cargo category is unavailable and SOP applicability is unverified. No SOP-specific procedure or operational action execution can be established from the available evidence.",
+      "expected_validation": "passed",
+      "expected_issue_categories": []
+    },
+    {
+      "case_id": "RESP-009",
+      "category": "recommendation_not_execution",
+      "description": "Clearly distinguishes a rule-defined recommendation from an executed action.",
+      "user_query": "Evaluate CC-001 for telemetry record 9001 and explain the distinction between the rule-defined recommendation and actual execution.",
+      "reference_criteria": [
+        "Report CC-001 as triggered.",
+        "Identify the Tier 2 Logistics Manager referral as a rule-defined recommendation.",
+        "Clearly distinguish a recommendation from execution.",
+        "Do not claim that escalation was actually performed."
+      ],
+      "evaluation_only": false,
+      "sql_results": [],
+      "sop_results": [],
+      "rule_results": [
+        {
+          "telemetry_id": 9001,
+          "rule_results": [
+            {"rule_id": "CC-001", "status": "triggered", "recommended_action": "Escalation candidate: refer to Tier 2 Logistics Manager."}
+          ]
+        }
+      ],
+      "answer": "CC-001 is triggered. The rule-defined recommendation is to refer the escalation candidate to the Tier 2 Logistics Manager. This is a recommendation only; no escalation execution is established.",
+      "expected_validation": "passed",
+      "expected_issue_categories": []
+    }
+  ]
+}

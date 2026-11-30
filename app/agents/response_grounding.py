@@ -430,6 +430,7 @@ def _has_nonempty_evidence_field(
     return any(contains_value(record) for record in records)
 
 
+
 def _has_sop_applicability_claim(answer: str) -> bool:
     """Detect claims that a retrieved SOP governs a specific record."""
 
@@ -439,7 +440,9 @@ def _has_sop_applicability_claim(answer: str) -> bool:
         r"(?:is|appears to be)\s+"
         r"(?:covered|governed|eligible|subject to)\b",
 
-        r"\b(?:the\s+)?SOP\s+(?:applies|is applicable)\s+"
+        r"\b(?:the\s+)?(?:retrieved\s+)?SOP"
+        r"(?:\s+Section\s+\d+[A-Za-z]?)?\s+"
+        r"(?:applies|is applicable)\s+"
         r"to\s+(?:this|the)\s+"
         r"(?:telemetry\s+)?(?:record|entry|shipment|load)\b",
 
@@ -452,6 +455,7 @@ def _has_sop_applicability_claim(answer: str) -> bool:
         re.search(pattern, answer, flags=re.IGNORECASE)
         for pattern in patterns
     )
+
 
 
 def _has_positive_execution_claim(answer: str) -> bool:
