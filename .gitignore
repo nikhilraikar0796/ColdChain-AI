@@ -59,3 +59,4 @@ mlruns/
 mlartifacts/
 mlflow.db
 mlflow.db-*
+.streamlit/secrets.toml

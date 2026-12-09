@@ -269,9 +269,13 @@ def build_agent_graph(checkpointer=None, tools=None):
     return workflow.compile(checkpointer=checkpointer)
 
 
-def initialize_mcp_agent_graph(tools):
+def initialize_mcp_agent_graph(tools, checkpointer=None):
     """
     Initialize the MCP-enabled graph after remote tool discovery.
+
+    A supplied checkpointer is used for durable runtime persistence.
+    The in-memory checkpointer remains the default for tests and
+    local development.
     """
 
     global mcp_agent_graph
@@ -281,8 +285,14 @@ def initialize_mcp_agent_graph(tools):
             "MCP agent initialization requires discovered tools."
         )
 
+    selected_checkpointer = (
+        checkpointer
+        if checkpointer is not None
+        else mcp_agent_checkpointer
+    )
+
     mcp_agent_graph = build_agent_graph(
-        checkpointer=mcp_agent_checkpointer,
+        checkpointer=selected_checkpointer,
         tools=tools,
     )
 

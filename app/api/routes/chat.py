@@ -1,12 +1,17 @@
 
 import inspect
 import logging
-from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from langchain_core.messages import HumanMessage
 
 from app.agents.graph import ainvoke_agent_graph
+from app.api.auth import get_current_user
+from app.api.repositories.conversations import (
+    ConversationNotFoundError,
+    create_conversation,
+    get_owned_conversation,
+)
 from app.schemas.chat import ChatRequest, ChatResponse
 
 
@@ -19,15 +24,14 @@ invoke_agent_graph = ainvoke_agent_graph
 
 
 @router.post("/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest) -> ChatResponse:
-    """Submit a question to the ColdChain-AI MCP-backed LangGraph agent."""
+async def chat(
+    request: Request,
+    chat_request: ChatRequest,
+    current_user: dict = Depends(get_current_user),
+) -> ChatResponse:
+    """Submit an authenticated question to the ColdChain-AI agent."""
 
-    conversation_id = (
-        request.conversation_id
-        or f"coldchain-{uuid4().hex}"
-    )
-
-    message = request.message.strip()
+    message = chat_request.message.strip()
 
     if not message:
         raise HTTPException(
@@ -35,9 +39,44 @@ async def chat(request: ChatRequest) -> ChatResponse:
             detail="Message cannot contain only whitespace.",
         )
 
+    issuer = current_user["iss"]
+    subject = current_user["sub"]
+
+    try:
+        async with request.app.state.checkpoint_pool.connection() as connection:
+            if chat_request.conversation_id is None:
+                conversation_id, thread_id = await create_conversation(
+                    connection,
+                    issuer,
+                    subject,
+                )
+            else:
+                conversation_id = chat_request.conversation_id
+
+                thread_id = await get_owned_conversation(
+                    connection,
+                    issuer,
+                    subject,
+                    conversation_id,
+                )
+
+    except ConversationNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation not found.",
+        ) from None
+
+    except Exception:
+        logger.exception("Conversation ownership lookup failed.")
+
+        raise HTTPException(
+            status_code=500,
+            detail="The conversation could not be accessed.",
+        ) from None
+
     initial_state = {
         "question": message,
-        "intent": request.intent,
+        "intent": chat_request.intent,
         "messages": [
             HumanMessage(content=message)
         ],
@@ -53,7 +92,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
     try:
         result = invoke_agent_graph(
             initial_state,
-            thread_id=conversation_id,
+            thread_id=str(thread_id),
         )
 
         if inspect.isawaitable(result):

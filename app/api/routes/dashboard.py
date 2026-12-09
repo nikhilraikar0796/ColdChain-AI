@@ -4,8 +4,9 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
+from app.api.auth import get_current_user
 from app.db.connection import get_db_connection
 
 
@@ -30,8 +31,10 @@ def _serialize_value(value: Any) -> Any:
 
 
 @router.get("/dashboard")
-def get_dashboard_metrics() -> dict[str, Any]:
-    """Return full-dataset monitoring metrics and recent telemetry."""
+def get_dashboard_metrics(
+    current_user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Return authenticated full-dataset monitoring metrics."""
 
     connection = None
     cursor = None
@@ -64,7 +67,9 @@ def get_dashboard_metrics() -> dict[str, Any]:
         summary_row = cursor.fetchone()
 
         if summary_row is None:
-            raise RuntimeError("Dashboard aggregate query returned no result.")
+            raise RuntimeError(
+                "Dashboard aggregate query returned no result."
+            )
 
         summary = {
             "total_records": summary_row[0],
